@@ -1,114 +1,71 @@
-# 英雄词云盲评 · 在线多人版
+# 英雄 BP 盲评 · 在线多人版（v2.1）
 
 **在线地址：<https://hero-wordcloud-review.pages.dev>**（Cloudflare Pages 默认域名，大陆可直连）
 
-把 `英雄词云盲评-通用-r183`（单文件 HTML，本地存档）做成了在线版：打开网页就能填，填完提交到云端，
-其他人（和发起人）都能看到大家填过的评价与汇总结果。
+面向高分段玩家、赛事复盘与教练向硬核圈子的 **LOL 英雄 BP 专业词云盲评平台**（召唤师峡谷 5v5 通用基准，173 位英雄）。
 
-## 和原版有什么不同
+## v2.1 核心特性（相对早期 r183 单文件版全面重构）
 
-| | 原版（r183 单文件） | 本仓库 |
-|---|---|---|
-| 打开方式 | 本地双击 HTML | <https://hero-wordcloud-review.pages.dev> |
-| 评价数据 | 只在本机 `localStorage` | 云端 D1（按 `reviewer` upsert），本机仍留一份 |
-| 别人能不能看到 | 不能，只能导出 JSON 发给组织者 | 提交后所有人可在结果页看到 |
-| 结果页 | 无 | `/results`：汇总词云 / 按人下钻 / 标签分布 + 备注 / 一键下载全部 JSON |
+- **专业正交的 L0–L4 BP 标签体系**（经 LPL/LCK 复盘与国际职业赛训 Draft Checklist 双路校准）：
+  - **L0 客观预填**（0 点击）：攻击距离（近/远/形态切换）、伤害构成（AD/AP/混/真伤）、基础定位由系统预填，不再消耗评审精力。
+  - **L1 BP 顺位与生态位**：实战分路（主流位 / 摇摆副位）+ 可出装摇摆 + 盲选安全度 / 资源依赖度 / 弱侧抗压单挂。
+  - **L2 发力曲线与前期节奏**：前/中/后期折线 + 3 项前期节奏（**选打野/辅助主位时自动切换专属文案与标杆**）。
+  - **L3 六大团战体系职能**：强开冲阵 / 正面阵地 / 远程消耗 / 反开保排 / 边带牵制 / 抓单小团（0–5 快捷条）。
+  - **L4 23 项正向稀疏战术特质**：4 组固定芯片墙（绝不跳动），**只需点亮显著具备的 4–10 项并给 1–5 强度，彻底告别逐个打 0 或删 30 次**；另配 2 项独立「BP 风险与依赖」提醒 + 一句话 BP 评语。
+- **60 秒单英雄闭环 UX + 极速首屏**：
+  - 173 张英雄头像解包为静态 PNG 并配永久边缘缓存，**首页从 6.26 MB 压缩至 12 KB**，手机/微信打开秒开。
+  - 进站即选最熟英雄或认领「0 人急缺 / 1 人待交叉」缺口，右侧实时渲染词云与六维体系雷达。
+  - **提交瞬间盲评开奖**：对比「我的评分 vs 大家均值」双折线/双雷达与最大分歧项，支持一键导出高颜值 **PNG 英雄词云卡**回群讨论。
+- **公开结果页与教练级 BP 工具（`/results`）**：
+  - **盲评防剧透护盾**：本机未评过的英雄默认折叠汇总（支持先评解锁或跳过浏览）。
+  - **双视角分层**：`高分段 / 教练向` 与 `全员汇总` 一键切换。
+  - **四大视图**：英雄档案与分歧 / 173 英雄缺口认领热力板 / **BP 反向查缺补漏筛选器** / 评审人下钻与争议榜。
+- **零账号但支持跨设备续填**：`reviewer`（32 位本地写入口令）绝不对外暴露，公开标识统一用 `sid = sha256('bp-review-v2:' + reviewer)[:16]`；凭私密续填链接（URL `#restore=`）或口令即可跨设备找回全部云端提交。
 
-原版的全部功能（0–5 评级、依据备注、词云布局与拖动、完成进度、收藏、导入进度、导出备份、快捷键）原样保留，
-改动只有加了两颗按钮、一个状态位、放开 `connect-src 'self'`。
-
-## 怎么用
-
-1. 打开 <https://hero-wordcloud-review.pages.dev>
-2. 右上角「填写昵称」：昵称必填，擅长分路选填
-3. 给英雄的标签打 0–5 级（左键编辑依据、右键快速评级、数字键 0–5）
-4. 点「**提交到云端**」→ 顶部出现 `云端已保存 · HH:MM`。之后再改动会 4 秒防抖自动再同步
-5. 点「**看大家的结果**」：汇总词云、点标签看 0–5 分布与每个人的备注、点人只看他那份、下载全部 JSON
-   （页面地址 `/results`；访问 `/results.html` 会 308 跳到 `/results`，两条都能用）
-
-> 盲评提示：结果页对所有人公开。想保持盲评，先提交自己的评价再去看结果。
-
-已有数据导入：原版导出的 `BP-*.json` 可以继续用「导入进度」载入，再点「提交到云端」；
-也可以由组织者批量跑 `npm run import -- <目录>`（本仓库已把 8 份历史导出导进云端）。
-
-## 云端接口
+## 云端接口（v2）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/submissions` | 全部已提交评价的摘要（`reviewer/name/specialty/cells/rated/completed/updatedAt`），不含 cells |
-| `POST` | `/api/submissions` | 提交或更新一份评价（按 `reviewer` 幂等 upsert）；返回 `{ok, updatedAt, cells, rated}` |
-| `GET` | `/api/submissions/:reviewer` | 一份完整评价（含 `cells`），结果页按人下钻用 |
-| `GET` | `/meta.json` | 英雄 / 标签目录（`heroes` 173、`tags` 54，revision 183），结果页用 |
+| `GET` | `/api/v2/summary` | 全站覆盖率 + 全部已评英雄双视角预聚合结果 + 评审人摘要（无 `reviewer`） |
+| `POST` | `/api/v2/reviews` | 提交/更新单英雄盲评（按 `(reviewer, hero_id)` 幂等 upsert），同步重算预聚合并返回开奖数据 |
+| `DELETE` | `/api/v2/reviews` | 本人凭 `reviewer` 口令撤回指定英雄提交并重算聚合 |
+| `GET` | `/api/v2/heroes/:id` | 单英雄完整双视角聚合 + 逐人评价详情与依据备注（不含 `reviewer`） |
+| `GET` | `/api/v2/reviewers/:sid` | 按公开 `sid` 查某评审人公开档案与已提交英雄列表 |
+| `POST` | `/api/v2/me` | 跨设备恢复：POST body 传 `{ reviewer }`（不走 URL）拉回个人档案与全部已评英雄 |
+| `POST` | `/api/v2/admin/delete` | 可选管理清理（需配 `ADMIN_TOKEN` 环境变量，按 `sid` / `heroId` 删除并重算聚合） |
+| `GET` | `/meta-v2.json` | v2.1 词典 + 173 英雄元数据（含拼音搜索与 L0） |
 
-### 提交的数据格式（`bp-review-v1`，与「导出评价」完全一致）
+> 兼容保留：旧版 r183 的 8 份历史提交与 `/api/submissions` 接口仍保留在 D1 `submissions` 表中，互不干扰。
 
-```jsonc
-{
-  "schema_id": "bp-review-v1",
-  "reviewer": "<32 位小写十六进制，档案 id，由前端随机生成一次>",
-  "name": "评价昵称",
-  "specialty": "top | jungle | mid | bot | support | ''",
-  "patch": "general",
-  "revision": "183",
-  "exported": "2026-12-17T09:00:00.000Z",
-  "completed": [1, 22],                       // 已完成的英雄 id
-  "favorites": [1],                           // 擅长英雄 id
-  "cells": [[1, "984e2c...", 4, "备注", 1]]   // [英雄id, 标签id, 评级(null/0-5/"removed"), 备注(<=180), seq]
-}
-```
+## 可选运维开关（Cloudflare Pages 环境变量）
 
-服务端校验（`functions/_lib/validate.js`）：`schema_id`、`reviewer` 形如 32 位十六进制、昵称 1–32 字、
-`patch`/`revision` 必须等于当前词典（r183）、英雄 id 与标签 id 必须在 `catalog.js`（由构建脚本从原文件生成）里、
-评级只能是 `null / 0-5 / "removed"`、`cells` 不允许重复的「英雄+标签」、单项请求 ≤ 1.5 MB。
+- `INVITE_CODE`：默认留空（开放提交）；若扩圈后需要圈内暗号准入，在 Pages 后台配置该变量，前端会自动展示暗号输入框。
+- `ADMIN_TOKEN`：默认留空（管理接口返回 404）；配置后可用 `X-Admin-Token` 调 `POST /api/v2/admin/delete` 清理灌水数据。
 
-## 目录
+## 目录结构
 
 ```text
-source/hero-wordcloud-review-r183.html   原始单文件（只读，SHA256 见 source/ORIGINAL.sha256）
-static/results.html                       公开结果页（构建时拷进 dist/）
-tools/build.mjs                           唯一构建入口：原始文件 → dist/ + functions/_lib/catalog.js
-tools/ui-smoke.mjs                        无头 Chrome 端到端（CDP，无依赖）
-tools/import-reviews.mjs                 批量导入已有「导出评价」JSON
-functions/api/submissions/index.js        GET 列表 / POST 提交
-functions/api/submissions/[id].js         GET 单份
-functions/_lib/validate.js                校验
-functions/_lib/catalog.js                 合法 id 集合（构建产物，勿手改）
-migrations/0001_submissions.sql           D1 建表
-wrangler.toml                             Pages 项目 + D1 绑定
-dist/                                     构建产物（已提交，可直接静态部署）
+source/hero-wordcloud-review-r183.html   只读源（提供 173 英雄名录/搜索词/离线头像，SHA256 校验）
+config/taxonomy-v2.json                  v2.1 专业 BP 词典配置（L0–L4 + 标杆定义）
+config/hero-l0.mjs                       173 位英雄 L0 客观基础属性表
+src/{index,results}.html                 前端页面源码
+src/{styles.css,shared.js,app.js,results.js}  轻量原生 ESM 前端与 SVG/Canvas 渲染引擎
+tools/build.mjs                          唯一构建入口（解包 173 头像 + 生成 meta-v2 + catalog）
+tools/ui-smoke.mjs                       无头 Chrome 端到端冒烟测试（自动清理测试数据）
+functions/api/v2/*                       Cloudflare Pages Functions v2 接口
+functions/_lib/v2-{validate,aggregate,catalog}.js  服务端校验、预聚合与构建白名单
+migrations/0002_v2_reviews.sql           D1 v2 三表结构（reviewers / hero_reviews / hero_agg）
+dist/                                    构建产物（Pages 发布目录）
 ```
 
-## 本地开发 / 部署
+## 本地开发 / 部署 / 验收
 
 ```powershell
-npm run build                 # source/ → dist/index.html、dist/results.html、dist/meta.json
-npx wrangler d1 execute hero-wordcloud-review --local  --file=migrations/0001_submissions.sql
-npm run dev                   # wrangler pages dev dist --port 8788 → http://127.0.0.1:8788
-npm run smoke                 # 对本地 8788 跑端到端（可传 URL：npm run smoke -- https://hero-wordcloud-review.pages.dev）
-npx wrangler d1 execute hero-wordcloud-review --remote --file=migrations/0001_submissions.sql  # 首次
-npm run deploy                # wrangler pages deploy dist --project-name hero-wordcloud-review --branch main
-npm run import -- 某目录      # 批量 POST 已有 JSON
+npm run build                                                                     # 构建 dist/ 与 catalog
+npx wrangler d1 execute hero-wordcloud-review --local --file=migrations/0002_v2_reviews.sql
+npm run dev                                                                       # 本地 8788
+npm run smoke                                                                     # 无头 Chrome 15 项端到端（自动清理）
+npx wrangler d1 execute hero-wordcloud-review --remote --file=migrations/0002_v2_reviews.sql  # 首次远程建表
+npm run deploy                                                                    # 部署到 Pages
+npm run smoke -- https://hero-wordcloud-review.pages.dev                          # 线上 15 项端到端
 ```
-
-删掉一份评价 / 测试数据：
-
-```powershell
-npx wrangler d1 execute hero-wordcloud-review --remote --command "DELETE FROM submissions WHERE name LIKE 'ui-smoke-%'"
-```
-
-## 为什么这么选
-
-- **托管：Cloudflare Pages（默认 `*.pages.dev` 域名）**。工作区 2026-08-18 实测的结论是「封锁按域名生效」：
-  `*.pages.dev` 不在名单里、大陆直连可用；`workers.dev` 已 DNS 污染；自定义域名（`zgragon.com` 下的子域）不保证，所以不作为主入口。
-- **存储：D1**，一份评价一行（`payload` 存整份 JSON，满分答卷约 450 KB，D1 单行上限 2 MB）。
-  D1 免费额度 10 万行写/天，够多人反复自动同步；KV 免费仅 1000 写/天，会被写满，故不用 KV。
-- **不改原文件**：构建脚本只做 6 处文本补丁（CSP、按钮、状态位、文案、样式、尾部脚本），源文件 SHA256 校验。
-  以后出 r184，扔进 `source/` 改个文件名重新 `npm run build` 即可。
-- **不加账号系统**：`reviewer` id 既身份也主键；改自己的评价发同一个 id 就是 upsert，没有登录、没有验证码。
-
-## 数据与隐私
-
-- 存的内容：昵称、擅长分路、评级、备注、完成/收藏的 id。**不要填联系方式**（原界面已有同样提示）。
-- 提交即公开：任何人打开结果页或调 `GET /api/submissions` 都能看到。
-- 没有鉴权：知道某人的 `reviewer` id 的人可以覆盖他那份（id 不主动公开完整值，摘要接口给的是完整 id —— 这是取舍，见 `docs/ARCHITECTURE.md`）。
-- 想清空：直接删 D1 行（见上面命令）。

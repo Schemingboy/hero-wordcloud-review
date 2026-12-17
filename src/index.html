@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'">
+<title>英雄 BP 盲评 · 专业词云众包 v2.1</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand" id="brandHome" title="回到英雄认领大厅">
+      <div class="brand-mark">
+        <svg viewBox="0 0 36 36" width="22" height="22" aria-hidden="true">
+          <path fill="#4ce2c7" d="M3 4h14v8h-6v13l8 7-16-5z"/>
+          <path fill="#f0c46c" d="M20 4h14L23 16l10 11-11 6V21l-8-4z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">BP 盲评词云</div>
+        <span class="brand-sub" id="dictBadge">v2.1 · 召唤师峡谷通用 BP 基准</span>
+      </div>
+    </div>
+
+    <span class="pill pill-mint num" id="coveragePill">读取进度…</span>
+    <span class="grow"></span>
+
+    <button type="button" class="btn-ghost btn-sm" id="profileBtn">设置昵称与视角</button>
+    <button type="button" class="btn-sm" id="goResultsBtn">看公开结果 / BP 反查 →</button>
+  </div>
+</header>
+
+<main class="container">
+  <div id="loadError" class="panel hidden"></div>
+
+  <!-- 视图 1：选英雄 / 认领缺口大厅 -->
+  <section id="pickerView" class="hidden">
+    <div class="picker-hero-bar">
+      <div>
+        <h1>挑 1 位你最熟的英雄，60 秒完成专业盲评</h1>
+        <div class="muted small">
+          提交单英雄立刻解锁该英雄的众人词云与分歧对比 · 无需注册，零无关打 0，稀疏点选更顺手
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn-gold" id="randomNeedBtn">随机认领急缺英雄</button>
+        <button type="button" class="btn-ghost" id="restoreOpenBtn">跨设备恢复进度</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="filter-row">
+        <div class="seg" id="roleFilter" role="tablist" aria-label="分路筛选"></div>
+        <div class="seg" id="modeFilter" role="tablist" aria-label="进度筛选">
+          <button type="button" data-mode="need" class="active">急缺优先</button>
+          <button type="button" data-mode="all">全部英雄</button>
+          <button type="button" data-mode="mine">我已提交</button>
+          <button type="button" data-mode="draft">草稿中</button>
+        </div>
+        <input type="search" id="heroSearch" class="search-input" placeholder="搜索英雄、拼音首字母或英文名…" aria-label="搜索英雄">
+        <span class="muted small num" id="heroCountHint"></span>
+      </div>
+      <div class="hero-grid" id="heroGrid"></div>
+    </div>
+  </section>
+
+  <!-- 视图 2：单英雄盲评工作台 -->
+  <section id="workbenchView" class="hidden">
+    <div class="workbench">
+      <div class="wb-main">
+        <!-- 英雄头部 + L0 客观预填 -->
+        <div class="panel">
+          <div class="hero-banner">
+            <img id="wbPortrait" class="hero-portrait" alt="">
+            <div class="hero-banner-text">
+              <div class="hero-banner-title">
+                <h1 id="wbTitle"></h1>
+                <span class="muted" id="wbName"></span>
+                <span class="pill pill-sky num" id="wbPeerBadge"></span>
+                <span class="pill pill-mint hidden" id="wbSubmittedBadge">✓ 云端已提交</span>
+              </div>
+              <div class="l0-row" id="wbL0Row"></div>
+            </div>
+            <div class="hero-banner-actions">
+              <button type="button" class="btn-ghost btn-sm" id="backPickerBtn">← 换英雄</button>
+              <button type="button" class="btn-primary" id="topSubmitBtn">提交本英雄到云端</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- L1 BP 顺位与生态位 -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2><span class="step-tag">L1</span> BP 顺位与生态位</h2>
+            <span class="muted small">点击分路循环切换：未选 → 主流位 → 摇摆副位</span>
+          </div>
+          <div style="margin-bottom:14px">
+            <div class="lane-picker" id="l1Lanes"></div>
+          </div>
+          <div class="metric-list" id="l1Metrics"></div>
+        </div>
+
+        <!-- L2 发力曲线与前期节奏 -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2><span class="step-tag">L2</span> 发力曲线与前期节奏</h2>
+            <span class="pill pill-sky" id="l2ContextHint">默认线上口径</span>
+          </div>
+          <div class="curve-wrap">
+            <div class="metric-list" id="l2Curve"></div>
+            <div class="curve-box">
+              <div class="small muted" style="text-align:center;margin-bottom:4px">实时发力折线</div>
+              <div id="l2CurveSvg"></div>
+            </div>
+          </div>
+          <div class="metric-list" id="l2Tempo"></div>
+        </div>
+
+        <!-- L3 六大团战体系职能 -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2><span class="step-tag">L3</span> 六大团战体系职能</h2>
+            <span class="muted small">评该英雄自身在对应体系中的功能贡献度（0 无 → 5 体系引擎）</span>
+          </div>
+          <div class="comp-grid" id="l3Comps"></div>
+        </div>
+
+        <!-- L4 23 项核心战术特质（固定芯片墙，稀疏点选） -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2><span class="step-tag">L4</span> 核心战术特质（稀疏点选）</h2>
+            <span class="pill pill-gold num" id="l4CountBadge">已点亮 0 项（建议 4–10 项）</span>
+          </div>
+          <div class="trait-inspector" id="l4Inspector">
+            <div class="small"><b>提示：</b>只点亮该英雄显著具备的核心特质即可，未点亮的无需打 0。悬停或点击芯片可查看口径与 5 分标杆。</div>
+          </div>
+          <div id="l4Groups"></div>
+        </div>
+
+        <!-- L5 依赖提醒 + 一句话评语 -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2><span class="step-tag">L5</span> BP 风险依赖与一句话总结（选填）</h2>
+            <span class="muted small">独立于正向能力词云，帮教练避坑</span>
+          </div>
+          <div class="lane-picker" id="l5Deps" style="margin-bottom:14px"></div>
+          <div class="form-field" style="margin-bottom:0">
+            <label for="l5Summary">一句话 BP 定位 / 最佳搭档 / 最怕康特（≤140 字）</label>
+            <textarea id="l5Summary" rows="2" maxlength="140" placeholder="例：R4/R5 康特多突进冲阵的顶级保排反手，怕长手 Poke 消耗且前期线权偏弱"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧粘性实时预览栏 -->
+      <aside class="wb-side">
+        <div class="panel">
+          <div class="panel-head" style="margin-bottom:10px">
+            <h3>实时能力词云预览</h3>
+            <span class="small muted" id="saveStatus">本机草稿已暂存</span>
+          </div>
+          <div class="wordcloud" id="previewCloud"></div>
+
+          <div style="margin-top:12px">
+            <div class="small muted" style="margin-bottom:4px">六大体系轮廓</div>
+            <div id="previewRadar"></div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
+            <button type="button" class="btn-primary btn-lg" id="sideSubmitBtn">提交到云端并解锁众人结果</button>
+            <div style="display:flex;gap:8px">
+              <button type="button" class="btn-sm" style="flex:1" id="exportCardBtn">导出我的词云卡 PNG</button>
+              <button type="button" class="btn-ghost btn-sm" id="resetHeroBtn">重置本英雄</button>
+            </div>
+            <div style="display:flex;gap:8px" id="postSubmitLinks" class="hidden">
+              <button type="button" class="btn-sm" style="flex:1" id="viewHeroResultsBtn">看该英雄众人结果</button>
+              <button type="button" class="btn-danger btn-sm" id="withdrawHeroBtn">撤回提交</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<!-- 评审档案 & 跨设备恢复弹窗 -->
+<dialog id="profileDialog">
+  <h2>我的评审档案</h2>
+  <p class="muted small" style="margin-top:0">免注册，仅保存昵称、段位视角与擅长分路；云端公开结果只展示昵称与视角，不会暴露你的续填口令。</p>
+
+  <div class="form-field">
+    <label for="pfName">评审昵称（必填，可用化名）</label>
+    <input id="pfName" maxlength="32" placeholder="输入昵称，请勿填个人联系方式" autocomplete="off">
+  </div>
+
+  <div class="form-field">
+    <label>你的主要视角（用于结果页样本分层）</label>
+    <div class="seg" id="pfTierGroup" style="width:100%"></div>
+  </div>
+
+  <div class="form-field">
+    <label>最擅长分路（可多选，选填）</label>
+    <div class="lane-picker" id="pfRolesGroup"></div>
+  </div>
+
+  <div class="form-field hidden" id="pfInviteWrap">
+    <label for="pfInvite">圈内提交暗号（管理员已开启准入）</label>
+    <input id="pfInvite" maxlength="64" placeholder="输入圈内暗号" autocomplete="off">
+  </div>
+
+  <details style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px">
+    <summary class="small" style="cursor:pointer;color:var(--sky)">换设备续填 / 找回我的全部云端提交</summary>
+    <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+      <div class="small muted">当前设备续填口令：<code id="pfKeyPreview" style="color:var(--gold)"></code></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn-sm" id="copyRestoreLinkBtn">复制私密续填链接</button>
+        <button type="button" class="btn-sm btn-ghost" id="copyKeyBtn">仅复制口令</button>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:4px">
+        <input id="restoreKeyInput" placeholder="粘贴另一台设备的 32 位续填口令…" style="flex:1">
+        <button type="button" class="btn-sm" id="doRestoreBtn">从云端恢复</button>
+      </div>
+    </div>
+  </details>
+
+  <div class="dialog-actions">
+    <button type="button" class="btn-ghost" data-close>取消</button>
+    <button type="button" class="btn-primary" id="pfSaveBtn">保存档案</button>
+  </div>
+</dialog>
+
+<!-- 提交瞬间「盲评开奖对比」弹窗 -->
+<dialog id="revealDialog" class="wide">
+  <div class="panel-head" style="margin-bottom:6px">
+    <h2 id="rvTitle">盲评提交成功 · 开奖对比</h2>
+    <span class="pill pill-mint" id="rvBadge"></span>
+  </div>
+  <p class="muted small" id="rvSub" style="margin-top:0"></p>
+
+  <div class="two-col" style="margin:12px 0">
+    <div class="panel" style="padding:12px">
+      <div class="small muted" style="margin-bottom:6px">发力曲线对比（青实线 = 你，金虚线 = 大家均值）</div>
+      <div id="rvCurveSvg"></div>
+    </div>
+    <div class="panel" style="padding:12px">
+      <div class="small muted" style="margin-bottom:6px">六大体系对比（青色 = 你，金色 = 大家均值）</div>
+      <div id="rvRadarSvg"></div>
+    </div>
+  </div>
+
+  <div id="rvDiffBox" class="panel" style="padding:12px;margin-bottom:12px"></div>
+
+  <div class="dialog-actions">
+    <button type="button" class="btn-sm" id="rvExportPngBtn">下载英雄词云卡 PNG</button>
+    <button type="button" class="btn-sm" id="rvViewDetailBtn">查看该英雄完整分歧与备注</button>
+    <button type="button" class="btn-primary" id="rvNextNeedBtn">继续评下一位急缺英雄 →</button>
+    <button type="button" class="btn-ghost" data-close>留在当前页</button>
+  </div>
+</dialog>
+
+<div id="toast" hidden role="status"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

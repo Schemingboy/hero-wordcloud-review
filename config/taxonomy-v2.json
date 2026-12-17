@@ -1,0 +1,436 @@
+{
+  "schemaId": "bp-review-v2",
+  "version": "2.1",
+  "patch": "general",
+  "title": "英雄 BP 盲评 · v2.1 专业词典",
+  "subtitle": "召唤师峡谷 5v5 通用 BP 基准 · 高分段/赛事复盘向",
+  "tiers": [
+    { "id": "pro", "label": "赛事复盘 / 教练向", "short": "教练/复盘", "hardcore": true },
+    { "id": "high", "label": "高分段（钻一及以上）", "short": "高分段", "hardcore": true },
+    { "id": "ranked", "label": "常规排位（翡翠及以下）", "short": "常规排位", "hardcore": false },
+    { "id": "aram", "label": "大乱斗 / 娱乐向为主", "short": "大乱斗/娱乐", "hardcore": false }
+  ],
+  "roles": [
+    { "id": "top", "name": "上路", "short": "上" },
+    { "id": "jungle", "name": "打野", "short": "野" },
+    { "id": "mid", "name": "中路", "short": "中" },
+    { "id": "bot", "name": "下路", "short": "下" },
+    { "id": "support", "name": "辅助", "short": "辅" }
+  ],
+  "l0Labels": {
+    "range": {
+      "melee": "近战",
+      "ranged": "远程",
+      "hybrid": "形态切换"
+    },
+    "damage": {
+      "ad": "物理 AD",
+      "ap": "魔法 AP",
+      "mixed": "混合伤害",
+      "true": "含显著真伤"
+    },
+    "baseClass": {
+      "fighter": "战士",
+      "tank": "坦克",
+      "mage": "法师",
+      "assassin": "刺客",
+      "marksman": "射手",
+      "enchanter": "软辅",
+      "warden": "硬辅"
+    }
+  },
+  "l1Metrics": [
+    {
+      "id": "blind_safety",
+      "name": "盲选安全度",
+      "min": 1,
+      "max": 5,
+      "leftLabel": "极吃康特",
+      "rightLabel": "顶级盲选",
+      "description": "先手亮出（一抢 / 前三楼）而不被天敌打穿的兜底能力；低分代表典型后手康特位。",
+      "anchors": {
+        "1": "卡萨丁 / 石头人 / 卡特 / 上单薇恩",
+        "3": "辛德拉 / 杰斯 / 卢锡安",
+        "5": "奥恩 / 发条 / 霞 / 泰坦 / 阿兹尔"
+      },
+      "cloudHigh": { "min": 4.2, "label": "顶级盲选" },
+      "cloudLow": { "max": 1.8, "label": "后手康特位" }
+    },
+    {
+      "id": "econ_need",
+      "name": "资源依赖度",
+      "min": 1,
+      "max": 5,
+      "leftLabel": "低经济工具人",
+      "rightLabel": "绝对大核",
+      "description": "发挥核心战力所需的经济、兵线与打野资源倾斜程度。",
+      "anchors": {
+        "1": "奥恩 / 泰坦 / 茂凯 / 艾翁 / 巴德",
+        "3": "阿狸 / 皇子 / 蔚 / 兰博",
+        "5": "厄斐琉斯 / 金克丝 / 凯尔 / 千珏 / 阿兹尔"
+      },
+      "cloudHigh": { "min": 4.2, "label": "绝对大核" },
+      "cloudLow": { "max": 1.8, "label": "低经济工具人" }
+    },
+    {
+      "id": "weakside_self",
+      "name": "弱侧抗压 / 单挂",
+      "min": 1,
+      "max": 5,
+      "leftLabel": "高度吃保",
+      "rightLabel": "极致抗压单挂",
+      "description": "在无人照顾、被换线针对 1v2 防越塔或辅助长期游走时，独立稳住发育、不易崩盘的自保能力。",
+      "anchors": {
+        "1": "克格莫 / 金克丝 / 厄斐琉斯 / 泽拉斯",
+        "3": "维克托 / 剑姬 / 卡莎",
+        "5": "奥恩 / 塞恩 / 伊泽瑞尔 / 希维尔 / 古拉加斯"
+      },
+      "cloudHigh": { "min": 4.2, "label": "极致单挂" },
+      "cloudLow": { "max": 1.8, "label": "高度吃保" }
+    }
+  ],
+  "l2Curve": [
+    {
+      "id": "power_early",
+      "name": "前期战力",
+      "short": "前期",
+      "window": "1–14 分钟",
+      "min": 1,
+      "max": 5,
+      "description": "对线期至 1 件套前的作战与压制强度。",
+      "benchmark": "鳄鱼 / 蜘蛛 / 李青 / 德莱文 / 潘森 / 卢锡安 / 杰斯"
+    },
+    {
+      "id": "power_mid",
+      "name": "中期战力",
+      "short": "中期",
+      "window": "14–25 分钟",
+      "min": 1,
+      "max": 5,
+      "description": "1–2 件套小龙 / 巢虫 / 先锋团的发力峰值。",
+      "benchmark": "兰博 / 阿狸 / 皇子 / 岩雀 / 伊泽瑞尔 / 卡莎 / 阿卡丽"
+    },
+    {
+      "id": "power_late",
+      "name": "后期战力",
+      "short": "后期",
+      "window": "25 分钟+",
+      "min": 1,
+      "max": 5,
+      "description": "3 件套至满神装的团战统治力与兜底上限。",
+      "benchmark": "凯尔 / 斯莫德 / 金克丝 / 厄斐琉斯 / 阿兹尔 / 卡萨丁 / 索尔"
+    }
+  ],
+  "l2Tempo": [
+    {
+      "id": "lane_prio",
+      "min": 1,
+      "max": 5,
+      "labels": {
+        "default": "前期推线与线权",
+        "jungle": "刷野效率与控河权",
+        "support": "下路抢二与帮推线权"
+      },
+      "descriptions": {
+        "default": "前期稳定抢先清兵拿到河道先手（Prio）的能力；区别于 L4 的中后期安全守塔清线。",
+        "jungle": "前中期刷野速度、状态保持与抢占河蟹/资源点先手的能力。",
+        "support": "下路帮 AD 抢二级、抢线权压塔皮与先动河道的能力。"
+      },
+      "benchmarks": {
+        "default": "希维尔 / 岩雀 / 兰博 / 杰斯 / 维克托",
+        "jungle": "莉莉娅 / 凯隐 / 卡尔萨斯 / 婕拉 / 奈德丽",
+        "support": "卡尔玛 / 黑默丁格 / 婕拉 / 艾希"
+      }
+    },
+    {
+      "id": "lane_bully",
+      "min": 1,
+      "max": 5,
+      "labels": {
+        "default": "对线压制力",
+        "jungle": "野区 1v1 与入侵压制",
+        "support": "对线消耗与换血压制"
+      },
+      "descriptions": {
+        "default": "纯前期对位博弈中打出血量差、补刀压制或单杀威胁的强度。",
+        "jungle": "野区遭遇战 1v1 强度与反野入侵压制敌方打野的能力。",
+        "support": "线上换血消耗、压低敌方双人组血线或直接创造线杀威胁的能力。"
+      },
+      "benchmarks": {
+        "default": "杰斯 / 鳄鱼 / 德莱文 / 诺手 / 凯特琳 / 辛德拉",
+        "jungle": "奈德丽 / 男枪 / 千珏 / 李青 / 赵信 / 沃利贝尔",
+        "support": "卡尔玛 / 娜美 / 拉克丝 / 派克 / 婕拉"
+      }
+    },
+    {
+      "id": "roam_tempo",
+      "min": 1,
+      "max": 5,
+      "labels": {
+        "default": "游走与节奏带动",
+        "jungle": "Gank 频率与节奏带动",
+        "support": "游走联动与视野节奏"
+      },
+      "descriptions": {
+        "default": "主动辐射其他分路、配合野辅联动抓边、掌控前期地图节奏的频率与威胁。",
+        "jungle": "前中期主动抓边、配合线上打穿一路并带动全场滚雪球的节奏能力。",
+        "support": "放线游走联动打野、抢占河道与野区视野并帮中上打开局面的能力。"
+      },
+      "benchmarks": {
+        "default": "卡牌 / 岩雀 / 加里奥 / 阿狸 / 泰隆",
+        "jungle": "蜘蛛 / 皇子 / 蔚 / 盲僧 / 努努 / 雷克塞",
+        "support": "巴德 / 派克 / 泰坦 / 洛 / 阿利斯塔"
+      }
+    }
+  ],
+  "l3Comps": [
+    {
+      "id": "comp_engage",
+      "name": "强开冲阵",
+      "en": "Engage / Dive",
+      "description": "主动发起先手开团，或跟进冲进敌阵打散后排的核心推进力。",
+      "benchmark": "芮尔 / 泰坦 / 皇子 / 蔚 / 梦魇 / 石头人 / 安蓓萨 / 加里奥 / 卡莎"
+    },
+    {
+      "id": "comp_front_to_back",
+      "name": "正面阵地",
+      "en": "Front-to-Back",
+      "description": "依托扎实前排与站位推进，打标准 5v5 正面拉扯、融化前排或持续阵地战的能力。",
+      "benchmark": "奥恩 / 瑟庄妮 / 发条 / 阿兹尔 / 维克托 / 金克丝 / 厄斐琉斯 / 布隆"
+    },
+    {
+      "id": "comp_poke",
+      "name": "远程消耗",
+      "en": "Poke / Siege",
+      "description": "在真正接团前依靠超远技能反复压低血线、逼退资源点或推进磨塔的能力。",
+      "benchmark": "杰斯 / 泽拉斯 / 佐伊 / 穿甲韦鲁斯 / 吉格斯 / 彗 / 伊泽瑞尔 / 豹女"
+    },
+    {
+      "id": "comp_disengage",
+      "name": "反开保排",
+      "en": "Disengage / Peel",
+      "description": "化解对手强开冲阵、打断进场、保护己方后排安全输出的反手与护阵能力。",
+      "benchmark": "迦娜 / 布隆 / 璐璐 / 米利欧 / 波比 / 烈娜塔 / 塔姆 / 千珏 / 塔里克"
+    },
+    {
+      "id": "comp_split",
+      "name": "边带牵制",
+      "en": "Split-Push / 1-3-1",
+      "description": "具备边路推进、单挑压制与撤退拉扯能力，能迫使对手派 ≥2 人回防的宏观牵制价值。",
+      "benchmark": "菲奥娜 / 卡蜜尔 / 贾克斯 / 约里克 / 崔斯特 / 瑞兹 / 永恩 / 泰达米尔"
+    },
+    {
+      "id": "comp_pick",
+      "name": "抓单小团",
+      "en": "Pick / Skirmish",
+      "description": "擅长视野盲区先手抓单秒杀，或 2v2 / 3v3 河道小规模碰撞接管战斗的能力。",
+      "benchmark": "阿狸 / 布里茨 / 锤石 / 派克 / 乐芙兰 / 盲僧 / 赵信 / 佛耶戈 / 蜘蛛"
+    }
+  ],
+  "l4Groups": [
+    { "id": "damage", "name": "输出、射程与终结", "short": "输出终结", "color": "#ff8e8e" },
+    { "id": "control", "name": "先手、控制与切入", "short": "开团控制", "color": "#ffd475" },
+    { "id": "defense", "name": "前排、反制、保护与视野", "short": "前排保护", "color": "#62e2c9" },
+    { "id": "macro", "name": "清线、资源与战略博弈", "short": "清线战略", "color": "#7dc4ff" }
+  ],
+  "l4Traits": [
+    {
+      "id": "trait_burst",
+      "group": "damage",
+      "name": "点杀爆发",
+      "fullName": "点杀爆发 / 瞬间秒杀",
+      "description": "短连招内秒杀脆皮或瞬间压残关键目标，支撑抓单与制造首杀。",
+      "benchmark": "劫 / 乐芙兰 / 辛德拉 / 安妮 / 雷恩加尔 / 阿卡丽"
+    },
+    {
+      "id": "trait_dps",
+      "group": "damage",
+      "name": "持续输出",
+      "fullName": "持续输出（DPS）",
+      "description": "长时间团战中稳定倾泻高额持续伤害的核心火力。",
+      "benchmark": "金克丝 / 厄斐琉斯 / 阿兹尔 / 卡西奥佩娅 / 千珏 / 克格莫"
+    },
+    {
+      "id": "trait_aoe",
+      "group": "damage",
+      "name": "大范围 AOE",
+      "fullName": "大范围 AOE / 团战灌伤",
+      "description": "技能覆盖面广，在龙坑/狭口团战中制造毁灭性群体伤害。",
+      "benchmark": "兰博 / 发条 / 维克托 / 彗 / 阿萝拉 / 厄运小姐 / 费德提克"
+    },
+    {
+      "id": "trait_tank_shred",
+      "group": "damage",
+      "name": "打前排切坦",
+      "fullName": "打前排 / 破甲切坦",
+      "description": "百分比伤害、真实伤害或强力削抗，专治重装与大肉前排。",
+      "benchmark": "薇恩 / 格温 / 克格莫 / 菲奥娜 / 特效韦鲁斯 / 特朗德尔 / 火男"
+    },
+    {
+      "id": "trait_range",
+      "group": "damage",
+      "name": "超远手长",
+      "fullName": "超远手长 / 射程压制",
+      "description": "平 A 或常规输出有效射程显著压制同位置，决定阵地战先手压血与摸塔权。",
+      "benchmark": "凯特琳 / 金克丝 / 泽拉斯 / 彗 / 阿兹尔 / 韦鲁斯 / 克格莫 / 米利欧(W)"
+    },
+    {
+      "id": "trait_reset",
+      "group": "damage",
+      "name": "残局收割刷新",
+      "fullName": "残局收割 / 击杀刷新",
+      "description": "围绕击杀触发技能或被动刷新滚起雪球，接管中后段残局团战。",
+      "benchmark": "佛耶戈 / 金克丝 / 崔丝塔娜 / 派克 / 卡特琳娜 / 卡莎 / 卑尔维斯"
+    },
+    {
+      "id": "trait_primary_engage",
+      "group": "control",
+      "name": "独立主开团",
+      "fullName": "独立主开团 / 强先手",
+      "description": "不依赖队友铺垫即可主动按下开战按钮，避免「全员副手没人能开」。",
+      "benchmark": "奥恩 / 瑟庄妮 / 茂凯 / 泰坦 / 蔚 / 皇子 / 洛 / 寒冰(R) / 梦魇"
+    },
+    {
+      "id": "trait_point_cc",
+      "group": "control",
+      "name": "稳定点控锁头",
+      "fullName": "稳定点控 / 锁头配合",
+      "description": "指向性或极高命中率硬控，兼顾配合打野 Gank 与锁死高机动核心。",
+      "benchmark": "蔚 / 泰坦 / 茂凯 / 玛尔扎哈 / 丽桑卓 / 安妮 / 卡牌 / 鳄鱼 / 潘森"
+    },
+    {
+      "id": "trait_aoe_cc",
+      "group": "control",
+      "name": "群体团控",
+      "fullName": "群体团控 / 大招连控",
+      "description": "具备一次性控制多名敌方英雄、支撑 Wombo Combo 的团战控制上限。",
+      "benchmark": "芮尔 / 阿木木 / 妮蔻 / 发条 / 凯南 / 墨菲特 / 烈娜塔 / 洛"
+    },
+    {
+      "id": "trait_hook_pick",
+      "group": "control",
+      "name": "钩子强制位移",
+      "fullName": "钩子摸奖 / 强制位移",
+      "description": "钩拉、踢回、推回等强行改变敌方站位、将关键目标拖离阵型的先手机制。",
+      "benchmark": "布里茨 / 锤石 / 派克 / 泰坦 / 斯卡纳 / 李青 / 阿兹尔 / 古拉加斯"
+    },
+    {
+      "id": "trait_terrain",
+      "group": "control",
+      "name": "地形分割",
+      "fullName": "地形封锁 / 分割战场",
+      "description": "造墙、封口或大范围禁区逼走位，强行切开敌方前后排阵型。",
+      "benchmark": "艾尼维亚 / 岩雀 / 皇子 / 特朗德尔 / 阿兹尔 / 兰博 / 阿萝拉"
+    },
+    {
+      "id": "trait_backline_access",
+      "group": "control",
+      "name": "进场切后绕后",
+      "fullName": "进场切后 / 绕后威胁",
+      "description": "无论正面突进带球还是侧翼隐蔽绕后，能越过前排直扑无位移双 C。",
+      "benchmark": "梦魇 / 卡蜜尔 / 安蓓萨 / 凯南 / 费德提克 / 阿卡丽 / 奇亚娜 / 伊芙琳"
+    },
+    {
+      "id": "trait_frontline",
+      "group": "defense",
+      "name": "前排肉身探草",
+      "fullName": "前排承伤 / 肉身探草",
+      "description": "高坦度与承伤身板，敢于先手踩黑视野并吃下对手第一轮集火。",
+      "benchmark": "奥恩 / 赛恩 / 阿利斯塔 / 布隆 / 奎桑提 / 茂凯 / 瑟庄妮 / 波比"
+    },
+    {
+      "id": "trait_anti_dash",
+      "group": "defense",
+      "name": "反手拆火断突进",
+      "fullName": "反手拆火 / 断突进反打",
+      "description": "缚地、挡位移、炸散阵型或强制反打，专门惩罚冲阵与多突进阵容。",
+      "benchmark": "波比 / 烈娜塔 / 岩雀(E) / 卡西奥佩娅(W) / 古拉加斯(R) / 迦娜 / 布隆 / 薇古丝"
+    },
+    {
+      "id": "trait_ally_save",
+      "group": "defense",
+      "name": "救人免死解控",
+      "fullName": "救人免死 / 团队解控",
+      "description": "面向队友的反秒杀、防刷新、群体免死或关键净化解控（不含纯个人自保）。",
+      "benchmark": "塔姆 / 千珏 / 塔里克 / 基兰 / 凯尔 / 烈娜塔(W) / 米利欧(R) / 莫甘娜(E) / 锤石"
+    },
+    {
+      "id": "trait_ally_buff",
+      "group": "defense",
+      "name": "盾奶团队加速",
+      "fullName": "盾奶增益 / 团队加速",
+      "description": "为队友提供高额护盾、群体治疗、射程/攻速增益或群体加速提速赋能。",
+      "benchmark": "索拉卡 / 璐璐 / 卡尔玛 / 希维尔(R) / 米利欧 / 娜美 / 迦娜 / 杰斯(E) / 发条(W)"
+    },
+    {
+      "id": "trait_vision",
+      "group": "defense",
+      "name": "技能探草视野",
+      "fullName": "技能探草 / 视野控制",
+      "description": "远距离无伤探草、陷阱占草、全图照亮或遮蔽敌方视野（区别于肉身探草）。",
+      "benchmark": "艾希(E) / 茂凯(E) / 卡牌(R) / 奈德丽 / 婕拉 / 凯特琳 / 巴德 / 梦魇(关灯)"
+    },
+    {
+      "id": "trait_waveclear",
+      "group": "macro",
+      "name": "安全清线守塔",
+      "fullName": "安全远程清线 / 守塔拖发育",
+      "description": "中后期劣势局或 1-3-1 体系下，能在安全距离快速清兵守塔拖时间的能力。",
+      "benchmark": "希维尔 / 吉格斯 / 艾尼维亚 / 维克托 / 彗 / 阿兹尔 / 萨勒芬妮 / 索尔"
+    },
+    {
+      "id": "trait_objective_secure",
+      "group": "macro",
+      "name": "控龙拼惩速龙",
+      "fullName": "控龙拼惩 / 速打大龙",
+      "description": "斩杀拼惩化解 50/50（拔矛/一口咬），或极高效率速刷大小龙与厄塔汗。",
+      "benchmark": "卡莉丝塔 / 努努 / 科加斯 / 伊芙琳 / 卡西奥佩娅 / 阿兹尔 / 卑尔维斯 / 火男"
+    },
+    {
+      "id": "trait_tower_melt",
+      "group": "macro",
+      "name": "推塔拆迁镀层",
+      "fullName": "推塔拆迁 / 镀层压制",
+      "description": "快速拔塔、前期强吃镀层滚雪球或单带拆迁逼迫回防的拆塔速度。",
+      "benchmark": "吉格斯 / 崔丝塔娜 / 凯特琳 / 约里克 / 特朗德尔 / 菲奥娜 / 贾克斯"
+    },
+    {
+      "id": "trait_sidelane_duel",
+      "group": "macro",
+      "name": "边线 1v1 单挑",
+      "fullName": "边线 1v1 / 接管单挑",
+      "description": "中后期即便打正面团，也具备接管边线、不被单杀反打压制对手的能力。",
+      "benchmark": "贾克斯 / 菲奥娜 / 卡蜜尔 / 格温 / 安蓓萨 / 永恩 / 阿卡丽 / 塞拉斯 / 鳄鱼"
+    },
+    {
+      "id": "trait_tower_dive",
+      "group": "macro",
+      "name": "强越塔消仇恨",
+      "fullName": "强越塔 / 消仇恨扛塔",
+      "description": "具备重置防御塔仇恨、硬扛多下塔伤或稳定完成前期三波线越塔的机制。",
+      "benchmark": "伊莉丝 / 沃利贝尔 / 阿利斯塔 / 蕾欧娜 / 潘森 / 克烈 / 艾克 / 蔚 / 李青"
+    },
+    {
+      "id": "trait_global",
+      "group": "macro",
+      "name": "全图超远支援",
+      "fullName": "全图支援 / 超远进场",
+      "description": "不依赖传送即可跨半图以上直接支援、保边带或远距离形成人数差。",
+      "benchmark": "慎 / 卡牌 / 加里奥 / 潘森 / 岩雀 / 梦魇 / 瑞兹 / 卡尔萨斯 / 克烈"
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "dep_ult_window",
+      "name": "强依赖大招轮次",
+      "description": "战斗力高度绑定核心大招 CD，无大招真空期极难接团。",
+      "benchmark": "梦魇 / 费德提克 / 凯南 / 妮蔻 / 石头人 / 玛尔扎哈 / 卡尔萨斯"
+    },
+    {
+      "id": "dep_setup_needed",
+      "name": "吃队友先手 / 载体配合",
+      "description": "自身缺独立开团或需击飞 / 带球 / 前排铺垫才能打满上限。",
+      "benchmark": "亚索 / 发条 / 卡莎 / 莎弥拉 / 加里奥 / 佛耶戈"
+    }
+  ]
+}

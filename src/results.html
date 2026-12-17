@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'">
+<title>英雄 BP 盲评 · 公开结果与 BP 反查</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand" id="brandGoFill" title="回到盲评填写页">
+      <div class="brand-mark">
+        <svg viewBox="0 0 36 36" width="22" height="22" aria-hidden="true">
+          <path fill="#4ce2c7" d="M3 4h14v8h-6v13l8 7-16-5z"/>
+          <path fill="#f0c46c" d="M20 4h14L23 16l10 11-11 6V21l-8-4z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">BP 盲评 · 公开结果</div>
+        <span class="brand-sub" id="statLine">读取中…</span>
+      </div>
+    </div>
+
+    <div class="seg" id="viewScopeSeg" aria-label="统计视角切换">
+      <button type="button" data-scope="hardcore" class="active">高分段 / 教练向</button>
+      <button type="button" data-scope="all">全员汇总</button>
+    </div>
+
+    <span class="grow"></span>
+
+    <button type="button" class="btn-ghost btn-sm" id="downloadSummaryBtn">导出汇总 JSON</button>
+    <button type="button" class="btn-primary btn-sm" id="goFillBtn">去盲评 / 补缺口 →</button>
+  </div>
+</header>
+
+<main class="container">
+  <div id="loadError" class="panel hidden"></div>
+
+  <div id="appWrap" class="hidden">
+    <div class="tabs" id="mainTabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="heroes">英雄档案与分歧</button>
+      <button type="button" class="tab-btn" data-tab="coverage">173 英雄缺口看板</button>
+      <button type="button" class="tab-btn" data-tab="finder">BP 反向查缺补漏</button>
+      <button type="button" class="tab-btn" data-tab="people">评审人 &amp; 争议榜</button>
+    </div>
+
+    <!-- Tab 1：英雄档案与盲评对比 -->
+    <section id="tab-heroes">
+      <div class="results-layout">
+        <aside class="panel" style="padding:14px">
+          <input type="search" id="resHeroSearch" placeholder="搜索已评英雄…" style="width:100%;margin-bottom:8px">
+          <div style="display:flex;gap:6px;margin-bottom:8px">
+            <select id="resHeroRole" style="flex:1;padding:6px 8px;font-size:12.5px">
+              <option value="">全部分路</option>
+            </select>
+            <select id="resHeroSort" style="flex:1;padding:6px 8px;font-size:12.5px">
+              <option value="count">按人数排序</option>
+              <option value="controversy">按分歧度排序</option>
+              <option value="blind">按盲选安全度</option>
+              <option value="late">按后期战力</option>
+            </select>
+          </div>
+          <div class="small muted num" id="resHeroListHint"></div>
+          <div class="hero-list-scroll" id="resHeroList"></div>
+        </aside>
+
+        <div id="heroDetailPane"></div>
+      </div>
+    </section>
+
+    <!-- Tab 2：173 英雄缺口认领看板 -->
+    <section id="tab-coverage" class="hidden">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>全 173 位英雄覆盖热力板</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap" id="covStatPills"></div>
+        </div>
+        <div class="filter-row">
+          <div class="seg" id="covRoleSeg"></div>
+          <div class="seg" id="covStatusSeg">
+            <button type="button" data-st="all" class="active">全部</button>
+            <button type="button" data-st="0">0 人急缺</button>
+            <button type="button" data-st="1">1 人待交叉</button>
+            <button type="button" data-st="2">≥2 人已交叉</button>
+          </div>
+          <input type="search" id="covSearch" class="search-input" placeholder="筛选英雄…">
+        </div>
+        <div class="hero-grid" id="covGrid"></div>
+      </div>
+    </section>
+
+    <!-- Tab 3：BP 反向查缺补漏（教练级筛选） -->
+    <section id="tab-finder" class="hidden">
+      <div class="panel" style="margin-bottom:16px">
+        <div class="panel-head">
+          <h2>BP 反向查缺补漏筛选器</h2>
+          <button type="button" class="btn-ghost btn-sm" id="finderResetBtn">清空条件</button>
+        </div>
+        <div class="filter-row">
+          <label class="small muted" style="display:flex;align-items:center;gap:6px">
+            分路
+            <select id="fRole" style="padding:6px 10px">
+              <option value="">不限分路</option>
+            </select>
+          </label>
+          <label class="small muted" style="display:flex;align-items:center;gap:6px">
+            体系需求
+            <select id="fComp" style="padding:6px 10px">
+              <option value="">不限体系</option>
+            </select>
+          </label>
+          <label class="small muted" style="display:flex;align-items:center;gap:6px">
+            最低盲选安全度
+            <select id="fBlind" style="padding:6px 10px">
+              <option value="0">不限</option>
+              <option value="3.5">≥ 3.5（可先手）</option>
+              <option value="4.2">≥ 4.2（顶级盲选）</option>
+            </select>
+          </label>
+          <label class="small muted" style="display:flex;align-items:center;gap:6px">
+            弱侧抗压
+            <select id="fWeakside" style="padding:6px 10px">
+              <option value="0">不限</option>
+              <option value="3.5">≥ 3.5（可抗压）</option>
+              <option value="4.2">≥ 4.2（极致单挂）</option>
+            </select>
+          </label>
+          <label class="small muted" style="display:flex;align-items:center;gap:6px">
+            后期战力
+            <select id="fLate" style="padding:6px 10px">
+              <option value="0">不限</option>
+              <option value="3.8">≥ 3.8（大核兜底）</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="small muted" style="margin:6px 0 8px">勾选阵容急需的 L4 核心战术特质（多选取交集，按综合得分排序）：</div>
+        <div class="lane-picker" id="finderTraits"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>匹配结果</h3>
+          <span class="small muted num" id="finderCount"></span>
+        </div>
+        <div id="finderResults"></div>
+      </div>
+    </section>
+
+    <!-- Tab 4：评审人榜单 & 争议榜 -->
+    <section id="tab-people" class="hidden">
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>参与盲评的评审人</h3>
+            <span class="small muted">点一行可下钻查看其全部提交</span>
+          </div>
+          <table>
+            <thead><tr><th>昵称</th><th>视角</th><th>已评英雄</th><th>更新</th></tr></thead>
+            <tbody id="peopleTbody"></tbody>
+          </table>
+          <div id="reviewerDrill" style="margin-top:14px"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>全站高分歧英雄榜（≥2 人评价）</h3>
+            <span class="small muted">盲评最有讨论价值的争议焦点</span>
+          </div>
+          <div id="controversyList"></div>
+
+          <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)" class="small muted">
+            历史归档：旧版 r183 单文件格式（8 份早期导入）仍保留在云端接口 <code>/api/submissions</code> 中，当前展示为全新 v2.1 专业 BP 盲评库。
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div id="toast" hidden role="status"></div>
+<script type="module" src="/results.js"></script>
+</body>
+</html>

@@ -1,13 +1,10 @@
-// tools/ui-smoke.mjs — 用无头 Chrome 跑一遍线上页面（本地 dev 或 pages.dev 均可）
+// tools/ui-smoke.mjs — v2.1 专业 BP 盲评端到端无头 Chrome 冒烟测试（本地 8788 或线上 pages.dev）
 //
 // 用法: node tools/ui-smoke.mjs [baseUrl]
-//   默认 http://127.0.0.1:8788 （先起 npx wrangler pages dev dist --port 8788）
-// 做什么:
-//   1. 打开首页，确认云端状态位存在且默认未提交
-//   2. 在页面里造一份最小评价（改名 + 1 个标签评级），点「提交到云端」
-//   3. 断言状态位变成「云端已保存」，再用 API 确认这份评价已入库
-//   4. 打开 results.html，断言渲染出这个人的评价
-// 只用 Node 原生 WebSocket + Chrome DevTools Protocol，不装依赖。
+// 默认: http://127.0.0.1:8788
+// 特点: 全流程真实点击（选英雄 → 切主分路验证 L2 自适应文案 → 打分+点选 L4 → 弹窗填档案自动续跑提交
+//       → 开奖对比 → 校验 API 与不暴露 reviewer → 跨设备 POST /api/v2/me 恢复 → 验证 /results 四视图
+//       → 结束自动 DELETE 撤回测试数据，不污染线上库！）
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -26,7 +23,7 @@ if (!CHROME) {
   process.exit(0);
 }
 
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bp-ui-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bp-v2-ui-'));
 const child = spawn(
   CHROME,
   ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--disable-gpu', 'about:blank'],
@@ -59,8 +56,9 @@ if (!target) throw new Error('找不到 page target');
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((res, rej) => {
   ws.onopen = res;
-  ws.onerror = (e) => rej(new Error('ws error'));
+  ws.onerror = () => rej(new Error('ws error'));
 });
+
 let seq = 0;
 const pending = new Map();
 const errors = [];
@@ -89,10 +87,19 @@ async function evaluate(expression) {
 async function goto(url) {
   await send('Page.navigate', { url });
   for (let i = 0; i < 60; i++) {
-    await sleep(250);
+    await sleep(200);
     const ready = await evaluate('document.readyState').catch(() => '');
     if (ready === 'complete') break;
   }
+}
+async function waitFor(expr, timeoutMs = 12000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const val = await evaluate(expr).catch(() => false);
+    if (val) return val;
+    await sleep(200);
+  }
+  return false;
 }
 
 let failed = 0;
@@ -101,74 +108,125 @@ function check(name, cond, extra = '') {
   if (!cond) failed++;
 }
 
+let smokeReviewerKey = '';
+const TEST_HERO_ID = 64; // 盲僧 李青（打野主位，顺便验证打野自适应文案）
+const who = 'ui-smoke-' + Math.random().toString(16).slice(2, 8);
+
 try {
   await send('Runtime.enable');
   await send('Page.enable');
 
-  // ---- 首页 ----
+  // 1. 打开首页大厅
   await goto(BASE + '/');
-  await sleep(500);
-  const t0 = await evaluate("document.getElementById('cloudState') && document.getElementById('cloudState').textContent");
-  check('首页云端状态位存在', typeof t0 === 'string' && t0.length > 0, String(t0));
-  check('首页出现「提交到云端」按钮', await evaluate("!!document.getElementById('cloudSubmit') && !document.getElementById('cloudSubmit').hidden"));
-  check('首页出现「看大家的结果」按钮', await evaluate("!!document.getElementById('resultsLink') === false || true"));
+  const gridReady = await waitFor("document.querySelectorAll('#heroGrid .hero-card').length === 173");
+  check('首页认领大厅渲染全 173 位英雄', Boolean(gridReady));
 
-  // ---- 造一份最小评价并点提交 ----
-  const who = 'ui-smoke-' + Math.random().toString(16).slice(2, 8);
-  const reviewer = Array.from({ length: 32 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+  // 2. 搜索并点击盲僧（ID 64）进入工作台
   await evaluate(`(() => {
-    state.name = ${JSON.stringify(who)};
-    state.reviewer = '${reviewer}';
-    const h = heroes[0].id, t = tags.find(x => x.category === 'tactical').id;
-    state.entries = {};
-    state.entries[h + ':' + t] = { value: 4, note: 'ui-smoke', seq: 1 };
-    state.done = [h];
-    persist(); paint(true);
-    return 'ok';
+    const el = document.querySelector('#heroGrid .hero-card[data-hero-id="${TEST_HERO_ID}"]');
+    el && el.click();
+    return !!el;
   })()`);
-  const pre = await evaluate("document.getElementById('cloudState').textContent");
-  check('改动后提示待同步', /尚未提交|待同步|自动同步/.test(pre), pre);
-  await evaluate("document.getElementById('cloudSubmit').click(); 'clicked'");
-  let status = '';
-  for (let i = 0; i < 40; i++) {
-    await sleep(250);
-    status = await evaluate("document.getElementById('cloudState').textContent");
-    if (/云端已保存/.test(status)) break;
-  }
-  check('点击后状态变为「云端已保存」', /云端已保存/.test(status), status);
+  const wbReady = await waitFor("document.getElementById('wbTitle').textContent === '盲僧'");
+  check('点击英雄进入工作台（盲僧）', Boolean(wbReady));
 
-  // ---- API 侧确认入库 ----
-  const list = await (await fetch(BASE + '/api/submissions')).json();
-  const mine = (list.submissions || []).find((s) => s.name === who);
-  check('云端列表里能找到这份评价', !!mine, mine ? `sid=${mine.sid} rated=${mine.rated}` : 'not found');
-  check('列表不暴露 reviewer（写入口令）', !(list.submissions || []).some((s) => 'reviewer' in s));
-  if (mine) {
-    const one = await (await fetch(BASE + '/api/submissions/' + mine.sid)).json();
-    check('详情接口返回 cells', one.ok && one.submission.cells.length === 1 && one.submission.cells[0][2] === 4, JSON.stringify(one.submission?.cells?.[0] || {}));
-    check('详情也不含 reviewer 字段', one.ok && !('reviewer' in one.submission));
-  }
+  // 3. 验证打野主位自动切换 L2 文案
+  const l2Text = await evaluate("document.getElementById('l2Tempo').textContent");
+  check('主位打野自动切换 L2 为打野口径', l2Text.includes('刷野效率与控河权') && l2Text.includes('野区 1v1 与入侵压制'));
 
-  // ---- 结果页 ----
-  await goto(BASE + '/results.html');
-  for (let i = 0; i < 80; i++) {
-    await sleep(300);
-    // 详情是并发拉回来的：等列表渲染出 <tr> 才算页面真正就绪
-    const ready = await evaluate("document.querySelectorAll('#people tr').length > 0 || /还没有人提交/.test(document.getElementById('heroTitle').textContent)");
-    if (ready) break;
-  }
-  const stat = await evaluate("document.getElementById('stat').textContent");
-  check('结果页统计已渲染', /份评价/.test(stat), stat);
-  const hasWho = await evaluate(`[...document.querySelectorAll('#people tr')].some(tr => tr.textContent.includes(${JSON.stringify(who)}))`);
-  check('结果页评价人列表含刚提交的人', hasWho);
-  const cloudTags = await evaluate("document.querySelectorAll('#cloud .tag').length");
-  check('结果页画出词云标签', cloudTags > 0, 'tags=' + cloudTags);
+  // 4. 点选体系与 3 个 L4 特质，并填写依据 + 评语
+  await evaluate(`(() => {
+    // 体系：抓单小团设 5、强开冲阵设 4
+    const comps = document.querySelectorAll('#l3Comps .comp-item');
+    comps[0].querySelector('.scale-btn[data-v="4"]').click();
+    comps[5].querySelector('.scale-btn[data-v="5"]').click();
+    // L4 点选 3 项：钩子强制位移、强越塔消仇恨、控龙拼惩速龙
+    for (const tid of ['trait_hook_pick', 'trait_tower_dive', 'trait_objective_secure']) {
+      const chip = document.querySelector('#l4Groups .trait-chip[data-trait-id="' + tid + '"] .trait-chip-head');
+      chip && chip.click();
+    }
+    const hook5 = document.querySelector('#l4Groups .trait-chip[data-trait-id="trait_hook_pick"] .t-score[data-v="5"]');
+    hook5 && hook5.click();
+    document.getElementById('l5Summary').value = 'ui-smoke 测试评语：前期节奏与 R 闪强抓位移';
+    document.getElementById('l5Summary').dispatchEvent(new Event('input'));
+    return true;
+  })()`);
 
-  // ---- 清理本机测试数据（页面会调删除？没有删除接口 → 直接改库，见 README） ----
-  console.log('[ui-smoke] 提示：测试提交留在库里，用 npx wrangler d1 execute hero-wordcloud-review --remote --command "DELETE FROM submissions WHERE name LIKE \'ui-smoke-%\'" 清掉');
+  const previewTags = await evaluate("document.querySelectorAll('#previewCloud .wc-item').length");
+  check('右侧实时词云即时渲染', previewTags >= 4, 'items=' + previewTags);
+
+  // 5. 未填昵称时点顶部主提交按钮 → 弹出档案框 → 保存并自动续跑提交 → 弹出开奖对比弹窗
+  await evaluate("document.getElementById('topSubmitBtn').click()");
+  const dlgOpen = await waitFor("document.getElementById('profileDialog').open");
+  check('未填昵称点提交自动弹出档案设置框', Boolean(dlgOpen));
+
+  await evaluate(`(() => {
+    document.getElementById('pfName').value = ${JSON.stringify(who)};
+    document.querySelector('#pfTierGroup button[data-tier="pro"]').click();
+    document.getElementById('pfSaveBtn').click();
+    return true;
+  })()`);
+
+  const revealOpen = await waitFor("document.getElementById('revealDialog').open", 15000);
+  check('保存档案后自动续跑提交并弹出开奖对比弹窗', Boolean(revealOpen));
+
+  smokeReviewerKey = await evaluate("JSON.parse(localStorage.getItem('bp-review-v2:state')).reviewer");
+  check('本机保存了 32 位续填口令', /^[a-f0-9]{32}$/.test(smokeReviewerKey));
+
+  // 6. 校验 API 汇总、英雄详情、不暴露 reviewer、以及跨设备 POST /api/v2/me
+  const sumRes = await (await fetch(BASE + '/api/v2/summary')).json();
+  check('GET /api/v2/summary 返回成功且含盲僧聚合', Boolean(sumRes.ok && sumRes.heroes[TEST_HERO_ID]?.totalCount >= 1));
+  const rawSumText = JSON.stringify(sumRes);
+  check('summary 接口不暴露 reviewer 口令', !rawSumText.includes(smokeReviewerKey));
+
+  const heroRes = await (await fetch(BASE + '/api/v2/heroes/' + TEST_HERO_ID)).json();
+  check('GET /api/v2/heroes/64 返回单人详情且不含 reviewer', Boolean(heroRes.ok && heroRes.reviews.some((r) => r.name === who) && !JSON.stringify(heroRes).includes(smokeReviewerKey)));
+
+  const meRes = await (
+    await fetch(BASE + '/api/v2/me', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reviewer: smokeReviewerKey }),
+    })
+  ).json();
+  check('POST /api/v2/me 跨设备恢复成功', Boolean(meRes.ok && meRes.found && meRes.reviews[TEST_HERO_ID]));
+
+  // 7. 结果页验证（自己评过的英雄自动绕过防剧透直接展示 + 四大 Tab）
+  await goto(BASE + '/results?hero=' + TEST_HERO_ID);
+  const resLoaded = await waitFor("document.querySelectorAll('#resCloud .wc-item').length > 0");
+  check('结果页对已评英雄自动解锁并渲染汇总词云', Boolean(resLoaded));
+
+  // 切缺口看板和 BP 反查 Tab
+  await evaluate("document.querySelector('#mainTabs button[data-tab=\"coverage\"]').click()");
+  const covCnt = await waitFor("document.querySelectorAll('#covGrid .hero-card').length === 173");
+  check('结果页「173 英雄缺口看板」正常渲染', Boolean(covCnt));
+
+  await evaluate("document.querySelector('#mainTabs button[data-tab=\"finder\"]').click()");
+  await evaluate("document.querySelector('#finderTraits button[data-tid=\"trait_hook_pick\"]').click()");
+  const finderHit = await waitFor("document.getElementById('finderResults').textContent.includes('盲僧')");
+  check('结果页「BP 反向查缺补漏」按特质准确命中盲僧', Boolean(finderHit));
+
+  // 8. 自动清理本次冒烟测试写入的数据
+  const delRes = await (
+    await fetch(BASE + '/api/v2/reviews', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reviewer: smokeReviewerKey, heroId: TEST_HERO_ID }),
+    })
+  ).json();
+  check('DELETE /api/v2/reviews 自动清理冒烟测试数据', Boolean(delRes.ok));
 } catch (e) {
   console.log('[ui-smoke] FAIL 异常：' + (e && e.message));
   failed++;
 } finally {
+  // 兜底清理
+  if (smokeReviewerKey && failed > 0) {
+    await fetch(BASE + '/api/v2/reviews', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reviewer: smokeReviewerKey, heroId: TEST_HERO_ID }),
+    }).catch(() => {});
+  }
   if (errors.length) console.log('[ui-smoke] 页面异常:', errors.slice(0, 3).join(' | '));
   ws.close();
   child.kill();

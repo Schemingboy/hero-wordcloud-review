@@ -1,195 +1,182 @@
-// tools/build.mjs
-// 从原始单文件（source/hero-wordcloud-review-r183.html）生成在线版：
-//   dist/index.html   —— 原应用 + 云端提交/结果入口（CSP 放开 connect-src 'self'）
-//   dist/results.html —— 公开结果页（静态拷贝）
-//   dist/meta.json    —— 英雄/标签目录（结果页用，不含 base64 图标）
-//   functions/_lib/catalog.js —— Worker 侧校验用的合法 id 集合（构建产物，提交进仓库）
+// tools/build.mjs — 英雄 BP 盲评 v2.1 唯一构建入口
 //
-// 原始文件只读；每次构建都从它重新生成，不改源。
+// 输入（只读源）：
+//   source/hero-wordcloud-review-r183.html  —— 提供 173 英雄名录、搜索词、离线 PNG 头像（零外链，SHA256 校验）
+//   config/taxonomy-v2.json                 —— v2.1 专业 BP 词典（L0–L4 + 2 项依赖提醒）
+//   config/hero-l0.mjs                      —— 173 英雄 L0 客观基础属性
+//   src/{index,results}.html, src/*.{css,js} —— 轻量前端源码
+//
+// 产物：
+//   dist/index.html, dist/results.html, dist/styles.css, dist/shared.js, dist/app.js, dist/results.js
+//   dist/icons/<heroId>.png                 —— 173 张解包后的静态头像（首页从 6.26 MB 压至 ~15 KB）
+//   dist/meta-v2.json                       —— v2.1 词典 + 173 英雄元数据（含搜索词与 L0）
+//   dist/meta.json                          —— 保留 v1 兼容目录
+//   dist/_headers                           —— Cloudflare Pages 缓存与安全头
+//   functions/_lib/v2-catalog.js            —— Worker 侧 v2 校验/聚合白名单
+//   functions/_lib/catalog.js               —— Worker 侧 v1 兼容白名单
 
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { HERO_L0 } from '../config/hero-l0.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SRC = path.join(ROOT, 'source', 'hero-wordcloud-review-r183.html');
+const SRC_HTML = path.join(ROOT, 'source', 'hero-wordcloud-review-r183.html');
+const TAXONOMY_FILE = path.join(ROOT, 'config', 'taxonomy-v2.json');
+const SRC_DIR = path.join(ROOT, 'src');
 const DIST = path.join(ROOT, 'dist');
-const p = (...a) => path.join(ROOT, ...a);
+const ICONS_DIR = path.join(DIST, 'icons');
+
+const EXPECTED_SRC_HASH = '3483054C39CDE81E9E3D8FB9C51C962EB333C4D96EF91BFD3913550A969EB063';
 
 function die(msg) {
   console.error('[build] FAIL: ' + msg);
   process.exit(1);
 }
-function must(text, needle, label) {
-  if (!text.includes(needle)) die(`源文件里找不到锚点「${label}」：${needle.slice(0, 80)}`);
-  return text;
+
+// 1. 校验并读取只读源文件（提取 173 英雄与本地头像）
+const html = fs.readFileSync(SRC_HTML, 'utf8');
+const srcHash = crypto.createHash('sha256').update(html, 'utf8').digest('hex').toUpperCase();
+if (srcHash !== EXPECTED_SRC_HASH) {
+  die(`源文件 SHA256 不匹配：got ${srcHash}, expect ${EXPECTED_SRC_HASH}`);
 }
 
-const html = fs.readFileSync(SRC, 'utf8');
-const srcHash = crypto.createHash('sha256').update(html, 'utf8').digest('hex').toUpperCase();
-
-// ---------- 1. 模板数据 ----------
 const dm = html.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/);
-if (!dm) die('找不到 #data 模板 JSON');
+if (!dm) die('源文件里找不到 #data 模板 JSON');
 const tpl = JSON.parse(dm[1]);
 
-const meta = {
+// 2. 读取 v2.1 专业 BP 词典
+const taxonomy = JSON.parse(fs.readFileSync(TAXONOMY_FILE, 'utf8'));
+if (taxonomy.schemaId !== 'bp-review-v2') die('taxonomy-v2.json 的 schemaId 不对');
+
+// 3. 校验 L0 覆盖全部 173 位英雄，并解包 PNG 头像
+fs.mkdirSync(ICONS_DIR, { recursive: true });
+const missingL0 = [];
+const heroesV2 = [];
+let iconsWritten = 0;
+
+for (const h of tpl.heroes) {
+  const l0 = HERO_L0[h.id];
+  if (!l0) {
+    missingL0.push(`${h.id}:${h.title}`);
+    continue;
+  }
+
+  // 兜底极少数新英雄（如 805 Locke）原表 roles 为空的情况
+  const roles = Array.isArray(h.roles) && h.roles.length ? h.roles : ['top'];
+
+  // 解包 base64 PNG（只在文件缺失或内容变化时写入，保证构建快速且可复现）
+  const iconB64 = String(h.icon || '').replace(/^data:image\/png;base64,/, '');
+  if (!iconB64) die(`英雄 #${h.id} ${h.title} 缺少内联图标`);
+  const pngBuf = Buffer.from(iconB64, 'base64');
+  const iconPath = path.join(ICONS_DIR, `${h.id}.png`);
+  if (!fs.existsSync(iconPath) || Buffer.compare(fs.readFileSync(iconPath), pngBuf) !== 0) {
+    fs.writeFileSync(iconPath, pngBuf);
+    iconsWritten++;
+  }
+
+  heroesV2.push({
+    id: h.id,
+    title: h.title,
+    name: h.name,
+    key: h.key,
+    roles,
+    search: Array.isArray(h.search) ? h.search : [],
+    l0,
+  });
+}
+
+if (missingL0.length) {
+  die(`config/hero-l0.mjs 缺少以下英雄的 L0 数据：${missingL0.join(', ')}`);
+}
+
+// 4. 复制轻量前端静态文件进 dist/
+const frontendFiles = ['index.html', 'results.html', 'styles.css', 'shared.js', 'app.js', 'results.js'];
+for (const f of frontendFiles) {
+  const srcPath = path.join(SRC_DIR, f);
+  if (!fs.existsSync(srcPath)) die('缺少前端源码文件：src/' + f);
+  fs.copyFileSync(srcPath, path.join(DIST, f));
+}
+
+// 5. 生成 dist/_headers（静态头像永久缓存 + 基础安全头）
+const headersContent = [
+  '/*',
+  '  X-Content-Type-Options: nosniff',
+  '  Referrer-Policy: same-origin',
+  '',
+  '/icons/*',
+  '  Cache-Control: public, max-age=31536000, immutable',
+  '',
+  '/meta-v2.json',
+  '  Cache-Control: public, max-age=300',
+  '',
+].join('\n');
+fs.writeFileSync(path.join(DIST, '_headers'), headersContent, 'utf8');
+
+// 6. 写出 dist/meta-v2.json & 兼容 dist/meta.json
+const metaV2 = {
+  schemaId: taxonomy.schemaId,
+  version: taxonomy.version,
+  patch: taxonomy.patch,
+  generatedFrom: srcHash,
+  taxonomy,
+  heroes: heroesV2,
+};
+fs.writeFileSync(path.join(DIST, 'meta-v2.json'), JSON.stringify(metaV2), 'utf8');
+
+const metaV1 = {
   revision: tpl.revision,
   patch: tpl.patch,
   generatedFrom: srcHash,
   heroes: tpl.heroes.map((h) => ({ id: h.id, title: h.title, name: h.name, key: h.key, roles: h.roles })),
   tags: tpl.tags.map((t) => ({ id: t.id, name: t.name, category: t.category, description: t.description || '' })),
 };
+fs.writeFileSync(path.join(DIST, 'meta.json'), JSON.stringify(metaV1), 'utf8');
 
-// ---------- 2. 需要打补丁的锚点 ----------
-// a) CSP：原文件 connect-src 'none'；云端提交要同源 fetch，改为 'self'
-let out = html;
-if (!out.includes("connect-src 'none'")) die('CSP 里没有 connect-src \'none\'');
-out = out.replace("connect-src 'none'", "connect-src 'self'");
+// 7. 生成 Worker 侧白名单：functions/_lib/v2-catalog.js + 保留 catalog.js
+const v2Catalog = {
+  schemaId: taxonomy.schemaId,
+  version: taxonomy.version,
+  patch: taxonomy.patch,
+  heroIds: heroesV2.map((h) => h.id),
+  roleIds: taxonomy.roles.map((r) => r.id),
+  tierIds: taxonomy.tiers.map((t) => t.id),
+  hardcoreTiers: taxonomy.tiers.filter((t) => t.hardcore).map((t) => t.id),
+  l1MetricIds: taxonomy.l1Metrics.map((m) => m.id),
+  l2CurveIds: taxonomy.l2Curve.map((c) => c.id),
+  l2TempoIds: taxonomy.l2Tempo.map((t) => t.id),
+  l3CompIds: taxonomy.l3Comps.map((c) => c.id),
+  l4TraitIds: taxonomy.l4Traits.map((t) => t.id),
+  depIds: taxonomy.dependencies.map((d) => d.id),
+};
 
-// b) 底部操作栏：加「提交到云端」「看大家的结果」
-const bottomOld =
-  '<div class="bottom"><span id="mobileTotal"></span><button id="share" hidden>分享文件</button><button id="pickFile">导入进度</button><button id="download">备份并导出</button></div>';
-const bottomNew =
-  '<div class="bottom"><span id="mobileTotal"></span><button id="share" hidden>分享文件</button><button id="pickFile">导入进度</button><button id="download">备份并导出</button><button id="cloudSubmit" class="primary">提交到云端</button><button id="resultsLink">看大家的结果</button></div>';
-must(out, bottomOld, 'bottom actions');
-out = out.replace(bottomOld, bottomNew);
+const v2CatalogFile = path.join(ROOT, 'functions', '_lib', 'v2-catalog.js');
+const v2CatalogSrc =
+  '// 由 tools/build.mjs 生成，勿手改。来源：config/taxonomy-v2.json + source/hero-wordcloud-review-r183.html\n' +
+  'export default ' + JSON.stringify(v2Catalog) + ';\n';
+if (!fs.existsSync(v2CatalogFile) || fs.readFileSync(v2CatalogFile, 'utf8') !== v2CatalogSrc) {
+  fs.writeFileSync(v2CatalogFile, v2CatalogSrc, 'utf8');
+}
 
-// c) 顶部状态位：云端同步状态
-const statusOld = '<small id="edition"></small><small id="save" role="status"></small>';
-const statusNew = '<small id="edition"></small><small id="save" role="status"></small><small id="cloudState" role="status"></small>';
-must(out, statusOld, 'save status');
-out = out.replace(statusOld, statusNew);
-
-// d) 规则文案：说明线上提交方式
-const rulesOld = '完成后导出 JSON 文件发回组织者。';
-const rulesNew = '完成后点「提交到云端」，会上传到网上、其他人也能看到；也可以「导出」JSON 文件发给组织者。';
-must(out, rulesOld, 'rules text');
-out = out.replace(rulesOld, rulesNew);
-
-// e) 样式补充
-const styleOld = '</style></head>';
-const styleNew =
-  '#cloudState{color:var(--mint)}#cloudState.bad{color:#ffabab}#resultsLink{border-color:#3f6c8f}' +
-  '</style></head>';
-must(out, styleOld, 'style close');
-out = out.replace(styleOld, styleNew);
-
-// f) 云端脚本（单独一个 script，排在主脚本之后；共享主脚本的全局绑定 state/persist/toast/profile）
-const cloudScript = `
-<script id="cloud-sync">
-(function () {
-  'use strict';
-  var online = location.protocol === 'http:' || location.protocol === 'https:';
-  var $c = function (id) { return document.getElementById(id); };
-  var statusEl = $c('cloudState'), submitBtn = $c('cloudSubmit'), resultsBtn = $c('resultsLink');
-  var busy = false, timer = 0;
-  var origPersist = persist;
-
-  function pad(n) { return (n < 10 ? '0' : '') + n; }
-  function stamp(iso) { var d = new Date(iso); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
-  function setStatus(text, bad) {
-    if (!statusEl) return;
-    statusEl.textContent = text;
-    statusEl.className = bad ? 'bad' : '';
-  }
-
-  if (!online) {
-    if (submitBtn) submitBtn.hidden = true;
-    if (resultsBtn) resultsBtn.hidden = true;
-    setStatus('离线版 · 不连接云端');
-    return;
-  }
-  if (resultsBtn) resultsBtn.onclick = function () { location.href = '/results'; };
-
-  function buildPayload() {
-    var cells = [];
-    for (var k in state.entries) {
-      if (!Object.prototype.hasOwnProperty.call(state.entries, k)) continue;
-      var r = state.entries[k], parts = k.split(':');
-      cells.push([Number(parts[0]), parts[1], r.value, r.note || '', r.seq || 1]);
-    }
-    return {
-      schema_id: 'bp-review-v1',
-      reviewer: state.reviewer,
-      name: (state.name || '').trim(),
-      specialty: state.specialty || '',
-      patch: patch,
-      revision: String(revision),
-      exported: new Date().toISOString(),
-      completed: state.done || [],
-      favorites: state.stars || [],
-      cells: cells
-    };
-  }
-
-  function submit() {
-    if (busy) return;
-    if (!Object.keys(state.entries).length) { toast('请先评价至少一个标签，再提交到云端'); return; }
-    if (!state.name) { profile(); return; }
-    busy = true;
-    setStatus('正在提交到云端…');
-    fetch('/api/submissions', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(buildPayload())
-    }).then(function (res) {
-      return res.json().catch(function () { return null; }).then(function (j) { return { res: res, j: j }; });
-    }).then(function (o) {
-      if (!o.res.ok || !o.j || !o.j.ok) throw new Error((o.j && o.j.error) || ('HTTP ' + o.res.status));
-      state.cloudAt = o.j.updatedAt || new Date().toISOString();
-      origPersist();
-      setStatus('云端已保存 · ' + stamp(state.cloudAt));
-      toast('已提交到云端，其他人也能看到了');
-    }).catch(function (e) {
-      setStatus('提交失败：' + ((e && e.message) || '网络错误'), true);
-      toast('提交失败，请稍后再试；也可以先导出 JSON 备份');
-    }).then(function () { busy = false; });
-  }
-
-  // 首次提交成功后，后续改动自动同步（4 秒防抖）
-  persist = function () {
-    origPersist();
-    if (state.cloudAt && !busy) {
-      clearTimeout(timer);
-      setStatus('有改动 · 稍后自动同步…');
-      timer = setTimeout(submit, 4000);
-    }
-  };
-
-  submitBtn.onclick = submit;
-  if (state.cloudAt) setStatus('云端已保存 · ' + stamp(state.cloudAt));
-  else setStatus('尚未提交到云端');
-})();
-</script>
-`;
-
-must(out, '</body></html>', 'body close');
-out = out.replace('</body></html>', cloudScript + '</body></html>');
-
-// ---------- 3. 写出 ----------
-fs.mkdirSync(DIST, { recursive: true });
-fs.writeFileSync(path.join(DIST, 'index.html'), out, 'utf8');
-fs.writeFileSync(path.join(DIST, 'meta.json'), JSON.stringify(meta), 'utf8');
-fs.copyFileSync(p('static', 'results.html'), path.join(DIST, 'results.html'));
-
-// Worker 校验目录（只放 id，不放图标）
-const catalog = {
+const v1Catalog = {
   revision: String(tpl.revision),
   patch: tpl.patch,
   heroIds: tpl.heroes.map((h) => h.id),
   tagIds: tpl.tags.map((t) => t.id),
 };
-const catalogFile = p('functions', '_lib', 'catalog.js');
-const catalogSrc =
+const v1CatalogFile = path.join(ROOT, 'functions', '_lib', 'catalog.js');
+const v1CatalogSrc =
   '// 由 tools/build.mjs 生成，勿手改。来源：source/hero-wordcloud-review-r183.html\n' +
-  'export default ' + JSON.stringify(catalog) + ';\n';
-const prevCatalog = fs.existsSync(catalogFile) ? fs.readFileSync(catalogFile, 'utf8') : '';
-if (prevCatalog !== catalogSrc) fs.writeFileSync(catalogFile, catalogSrc, 'utf8');
+  'export default ' + JSON.stringify(v1Catalog) + ';\n';
+if (!fs.existsSync(v1CatalogFile) || fs.readFileSync(v1CatalogFile, 'utf8') !== v1CatalogSrc) {
+  fs.writeFileSync(v1CatalogFile, v1CatalogSrc, 'utf8');
+}
 
-const outHash = crypto.createHash('sha256').update(out, 'utf8').digest('hex').toUpperCase();
-console.log('[build] source  ' + srcHash);
-console.log('[build] index   ' + outHash + '  ' + out.length + ' chars');
-console.log('[build] meta    heroes=' + meta.heroes.length + ' tags=' + meta.tags.length + ' revision=' + meta.revision);
-console.log('[build] dist -> ' + DIST);
+const idxSize = fs.statSync(path.join(DIST, 'index.html')).size;
+const metaSize = fs.statSync(path.join(DIST, 'meta-v2.json')).size;
+console.log(`[build] source     ${srcHash}`);
+console.log(`[build] index.html ${(idxSize / 1024).toFixed(1)} KB (v1 原为 6415 KB)`);
+console.log(`[build] meta-v2    ${(metaSize / 1024).toFixed(1)} KB | heroes=${heroesV2.length} l4=${v2Catalog.l4TraitIds.length} version=${taxonomy.version}`);
+console.log(`[build] icons      ${heroesV2.length} PNGs (${iconsWritten} updated) -> dist/icons/`);
+console.log(`[build] dist    -> ${DIST}`);
