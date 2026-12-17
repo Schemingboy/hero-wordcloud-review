@@ -101,7 +101,7 @@ const cloudScript = `
     setStatus('离线版 · 不连接云端');
     return;
   }
-  if (resultsBtn) resultsBtn.onclick = function () { location.href = '/results.html'; };
+  if (resultsBtn) resultsBtn.onclick = function () { location.href = '/results'; };
 
   function buildPayload() {
     var cells = [];
