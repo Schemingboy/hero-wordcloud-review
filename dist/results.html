@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>英雄词云 · 公开结果</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#080f1c;--panel:#101d30;--line:#263d59;--pale:#a3b9d0;--mint:#62e2c9;--gold:#ffd482}
+body{margin:0;background:radial-gradient(ellipse at 65% 15%,#102441,transparent 65%),var(--bg);color:#eff6ff;font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+a{color:var(--mint)}
+button,input,select{font:inherit;border:1px solid #314c6d;background:#132741;color:#e8f2ff;padding:8px 13px;border-radius:8px}
+button{cursor:pointer}button:hover{border-color:var(--mint)}
+button:focus-visible,input:focus,select:focus{outline:2px solid #86caff;outline-offset:1px}
+header{max-width:1400px;margin:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 2vw;border-bottom:1px solid var(--line);background:#091424}
+header h1{font-size:20px;margin:0;letter-spacing:.03em}
+header .grow{flex:1}
+header small,.hint{color:var(--pale);font-size:13px}
+main{max-width:1400px;margin:auto;padding:18px 2vw 60px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.controls label{display:flex;gap:6px;align-items:center;color:var(--pale);font-size:13px}
+.controls select{max-width:min(78vw,420px)}
+.panel{border:1px solid var(--line);border-radius:15px;background:var(--panel);padding:16px 18px}
+.hero-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.hero-head h2{margin:0;font-size:24px}
+.hero-head small{color:var(--pale)}
+#cloud{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;padding:14px 0 6px;min-height:120px}
+.tag{border:1px solid transparent;background:transparent;padding:2px 6px;line-height:1.25;border-radius:8px}
+.tag:hover{border-color:#314c6d;background:#0b1a2e}
+.tag sup{font-size:.5em;margin-left:.2em;opacity:.75;vertical-align:super}
+.empty{color:var(--pale);padding:24px 0}
+#detail{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
+#detail:empty{display:none}
+#detail h3{margin:0 0 8px;font-size:17px}
+#detail small{color:var(--pale);font-weight:400}
+.dist{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;max-width:520px;margin:8px 0 12px}
+.dist div{border:1px solid var(--line);border-radius:8px;padding:4px 0;text-align:center;font-size:13px}
+.dist b{display:block;font-size:16px}
+.raters{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.raters li{border:1px solid var(--line);border-radius:8px;padding:6px 10px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.raters .who{color:var(--pale);font-size:12px}
+.raters .val{font-weight:700;min-width:1.5em;text-align:center}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;border-bottom:1px solid var(--line);padding:7px 6px}
+th{color:var(--pale);font-weight:400;white-space:nowrap}
+tr.sel td{background:#12283f}
+tbody tr{cursor:pointer}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:1000px){.wrap{grid-template-columns:minmax(0,1fr) 380px;align-items:start}}
+.badge{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 9px;font-size:12px;color:var(--pale)}
+.notice{color:var(--gold);font-size:13px;margin:0 0 12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>英雄词云 · 公开结果</h1>
+  <span class="badge" id="stat">读取中…</span>
+  <span class="grow"></span>
+  <button id="downloadAll">下载全部数据</button>
+  <button id="goFill" class="primary" style="background:var(--mint);color:#072220;font-weight:700">我不知道，我要去填 →</button>
+</header>
+<main>
+  <p class="notice">盲评提示：如果你还没提交自己的评价，建议先填完再来看结果，免得自己的判断被别人带偏。</p>
+  <div id="error" class="empty" hidden></div>
+  <div id="app" hidden>
+    <div class="controls">
+      <label>看谁 <select id="who"></select></label>
+      <label>英雄 <input type="search" id="search" placeholder="搜索英雄" aria-label="搜索英雄"><select id="hero"></select></label>
+    </div>
+    <div class="wrap">
+      <section class="panel">
+        <div class="hero-head"><h2 id="heroTitle"></h2><small id="heroSub"></small></div>
+        <div id="cloud"></div>
+        <div id="detail"></div>
+      </section>
+      <section class="panel">
+        <h3 style="margin:0 0 8px;font-size:15px">参与评价的人</h3>
+        <table><thead><tr><th>昵称</th><th>已评标签</th><th>完成英雄</th><th>更新</th></tr></thead><tbody id="people"></tbody></table>
+        <p class="hint" style="margin:10px 0 0">点一行即可只看这个人的评价。</p>
+      </section>
+    </div>
+  </div>
+</main>
+<script>
+'use strict';
+const TONES = ['#adb4bf', '#f4f9ff', '#7dc4ff', '#dbabff', '#ffd475', '#ff8788'];
+const LABELS = ['0 无', '1 白', '2 蓝', '3 紫', '4 金', '5 红'];
+const ROLE = { top: '上路', jungle: '打野', mid: '中路', bot: '下路', support: '辅助' };
+const $ = (id) => document.getElementById(id);
+
+let meta = null, subs = [], DATA = new Map(), hero = null, who = '', q = '';
+let heroCounts = new Map();
+
+async function boot() {
+  try {
+    const [mr, lr] = await Promise.all([fetch('meta.json'), fetch('api/submissions')]);
+    meta = await mr.json();
+    const lj = await lr.json();
+    if (!lr.ok || !lj.ok) throw new Error(lj.error || ('HTTP ' + lr.status));
+    subs = lj.submissions || [];
+  } catch (e) {
+    showError(e);
+    return;
+  }
+  $('stat').textContent = subs.length + ' 份评价 · 词典 r' + meta.revision;
+  if (!subs.length) {
+    $('app').hidden = false;
+    $('heroTitle').textContent = '还没有人提交';
+    $('cloud').innerHTML = '<p class="empty">第一个提交评价的人，这里就会显示结果。</p>';
+    $('who').innerHTML = '<option value="">汇总（0 人）</option>';
+    return;
+  }
+  $('app').hidden = false;
+  await Promise.all(subs.map(async (s) => {
+    try {
+      const r = await fetch('api/submissions/' + encodeURIComponent(s.sid));
+      const j = await r.json();
+      if (j.ok) DATA.set(j.submission.sid, j.submission);
+    } catch (e) { /* 单个失败不影响整体 */ }
+  }));
+  fillWho();
+  indexHeroes();
+  fillHeroes();
+  const first = [...heroCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (first) hero = first[0];
+  $('hero').value = String(hero);
+  renderPeople();
+  draw();
+}
+
+function showError(e) {
+  $('app').hidden = true;
+  $('error').hidden = false;
+  $('error').textContent = '读取失败：' + ((e && e.message) || e) + '（刷新重试）';
+}
+
+function fillWho() {
+  const opts = ['<option value="">汇总（' + subs.length + ' 人）</option>'];
+  for (const s of subs) {
+    const role = s.specialty && ROLE[s.specialty] ? ' · ' + ROLE[s.specialty] : '';
+    opts.push('<option value="' + s.sid + '">' + esc(s.name) + role + '</option>');
+  }
+  $('who').innerHTML = opts.join('');
+}
+
+function indexHeroes() {
+  heroCounts = new Map();
+  for (const s of DATA.values()) {
+    const seen = new Set();
+    for (const c of s.cells) {
+      if (c[2] === null || c[2] === 'removed') continue;
+      seen.add(Number(c[0]));
+    }
+    for (const h of seen) heroCounts.set(h, (heroCounts.get(h) || 0) + 1);
+  }
+}
+
+function fillHeroes() {
+  const list = meta.heroes
+    .filter((h) => heroCounts.has(h.id))
+    .filter((h) => !q || [h.title, h.name, h.key].join(' ').toLowerCase().includes(q))
+    .sort((a, b) => (heroCounts.get(b.id) || 0) - (heroCounts.get(a.id) || 0));
+  $('hero').innerHTML = list.map((h) => '<option value="' + h.id + '">' + esc(h.title) + ' · ' + esc(h.name) + '（' + (heroCounts.get(h.id) || 0) + ' 人）</option>').join('');
+  if (list.length && !list.some((h) => h.id === hero)) { hero = list[0].id; $('hero').value = String(hero); }
+  if (!list.length) $('hero').innerHTML = '<option value="">无匹配</option>';
+}
+
+function sources() {
+  if (who) return DATA.has(who) ? [DATA.get(who)] : [];
+  return [...DATA.values()];
+}
+
+function aggregate(hid) {
+  const map = new Map();
+  for (const s of sources()) {
+    for (const c of s.cells) {
+      if (Number(c[0]) !== hid) continue;
+      let e = map.get(c[1]);
+      if (!e) { e = { raters: [], removed: 0 }; map.set(c[1], e); }
+      if (c[2] === 'removed') { e.removed++; continue; }
+      if (c[2] === null) continue;
+      e.raters.push({ sid: s.sid, name: s.name, value: c[2], note: c[3] || '' });
+    }
+  }
+  return map;
+}
+
+function draw() {
+  const h = meta.heroes.find((x) => x.id === hero);
+  if (!h) return;
+  const agg = aggregate(hero);
+  const rows = [];
+  for (const t of meta.tags) {
+    const e = agg.get(t.id);
+    if (!e || !e.raters.length) continue;
+    const sum = e.raters.reduce((n, r) => n + r.value, 0);
+    rows.push({ tag: t, n: e.raters.length, mean: sum / e.raters.length, raters: e.raters, removed: e.removed });
+  }
+  rows.sort((a, b) => b.mean - a.mean || b.n - a.n);
+
+  $('heroTitle').textContent = h.title;
+  $('heroSub').textContent = h.name + ' · ' + (h.roles || []).map((r) => ROLE[r] || r).join(' / ');
+
+  const cloud = $('cloud');
+  cloud.replaceChildren();
+  if (!rows.length) {
+    const p = document.createElement('p');
+    p.className = 'empty';
+    p.textContent = who ? '这个人还没评价过这位英雄。' : '还没有人对这位英雄评过分。';
+    cloud.append(p);
+    $('detail').replaceChildren();
+    return;
+  }
+  for (const r of rows) {
+    const b = document.createElement('button');
+    b.className = 'tag';
+    b.style.fontSize = (15 + 4.5 * r.mean).toFixed(1) + 'px';
+    b.style.color = TONES[Math.min(5, Math.round(r.mean))];
+    b.textContent = r.tag.name;
+    const sup = document.createElement('sup');
+    sup.textContent = r.mean.toFixed(1);
+    b.append(sup);
+    b.title = r.tag.name + ' · 平均 ' + r.mean.toFixed(1) + ' · ' + r.n + ' 人';
+    b.onclick = () => showTag(r);
+    cloud.append(b);
+  }
+  showTag(rows[0]);
+}
+
+function showTag(r) {
+  const box = $('detail');
+  box.replaceChildren();
+  const h = document.createElement('h3');
+  h.textContent = r.tag.name + ' ';
+  const small = document.createElement('small');
+  small.textContent = '平均 ' + r.mean.toFixed(2) + ' · ' + r.n + ' 人评' + (r.removed ? ' · ' + r.removed + ' 人标记不适用' : '');
+  h.append(small);
+  box.append(h);
+
+  if (r.tag.description) {
+    const d = document.createElement('p');
+    d.className = 'hint';
+    d.textContent = r.tag.description;
+    box.append(d);
+  }
+
+  const dist = document.createElement('div');
+  dist.className = 'dist';
+  const counts = [0, 0, 0, 0, 0, 0];
+  for (const x of r.raters) counts[x.value]++;
+  for (let v = 0; v < 6; v++) {
+    const cell = document.createElement('div');
+    cell.style.color = TONES[v];
+    cell.style.borderColor = TONES[v] + '55';
+    const b = document.createElement('b');
+    b.textContent = counts[v];
+    cell.append(b, LABELS[v]);
+    dist.append(cell);
+  }
+  box.append(dist);
+
+  const ul = document.createElement('ul');
+  ul.className = 'raters';
+  for (const x of [...r.raters].sort((a, b) => b.value - a.value)) {
+    const li = document.createElement('li');
+    const v = document.createElement('span');
+    v.className = 'val';
+    v.style.color = TONES[x.value];
+    v.textContent = x.value;
+    const who = document.createElement('span');
+    who.className = 'who';
+    who.textContent = x.name;
+    li.append(v, who);
+    if (x.note) {
+      const n = document.createElement('span');
+      n.textContent = x.note;
+      li.append(n);
+    }
+    ul.append(li);
+  }
+  box.append(ul);
+}
+
+function renderPeople() {
+  const tb = $('people');
+  tb.replaceChildren();
+  for (const s of subs) {
+    const tr = document.createElement('tr');
+    if (who === s.sid) tr.className = 'sel';
+    const cells = [
+      s.name + (s.specialty && ROLE[s.specialty] ? ' · ' + ROLE[s.specialty] : ''),
+      String(s.rated),
+      String(s.completed),
+      fmt(s.updatedAt),
+    ];
+    for (const c of cells) {
+      const td = document.createElement('td');
+      td.textContent = c;
+      tr.append(td);
+    }
+    tr.onclick = () => { who = who === s.sid ? '' : s.sid; $('who').value = who; renderPeople(); draw(); };
+    tb.append(tr);
+  }
+}
+
+function fmt(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const p = (n) => (n < 10 ? '0' : '') + n;
+  return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+$('who').onchange = (e) => { who = e.target.value; renderPeople(); draw(); };
+$('hero').onchange = (e) => { hero = Number(e.target.value); draw(); };
+$('search').oninput = (e) => { q = e.target.value.trim().toLowerCase(); fillHeroes(); };
+$('goFill').onclick = () => { location.href = '/'; };
+$('downloadAll').onclick = () => {
+  const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), revision: meta && meta.revision, submissions: [...DATA.values()] }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'hero-wordcloud-review-' + Date.now() + '.json';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+};
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+name = "hero-wordcloud-review"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+# 云端评价数据（D1）。database_id 由 `wrangler d1 create hero-wordcloud-review` 产出后填入。
+[[d1_databases]]
+binding = "DB"
+database_name = "hero-wordcloud-review"
+database_id = "2877fe7f-d4f8-40bb-962a-8eaf573e650f"

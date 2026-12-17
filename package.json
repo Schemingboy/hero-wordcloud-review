@@ -1,0 +1,14 @@
+{
+  "name": "hero-wordcloud-review",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "英雄词云盲评 · 在线多人版（Cloudflare Pages + D1）",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "dev": "wrangler pages dev dist --port 8788",
+    "deploy": "wrangler pages deploy dist --project-name hero-wordcloud-review --branch main",
+    "smoke": "node tools/ui-smoke.mjs",
+    "import": "node tools/import-reviews.mjs"
+  }
+}
