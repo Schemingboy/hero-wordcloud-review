@@ -92,7 +92,7 @@ if (missingL0.length) {
 }
 
 // 4. 复制轻量前端静态文件进 dist/
-const frontendFiles = ['index.html', 'results.html', 'styles.css', 'shared.js', 'app.js', 'results.js'];
+const frontendFiles = ['index.html', 'results.html', 'guess.html', 'styles.css', 'shared.js', 'app.js', 'results.js', 'guess.js'];
 for (const f of frontendFiles) {
   const srcPath = path.join(SRC_DIR, f);
   if (!fs.existsSync(srcPath)) die('缺少前端源码文件：src/' + f);
@@ -135,6 +135,16 @@ const metaV1 = {
 fs.writeFileSync(path.join(DIST, 'meta.json'), JSON.stringify(metaV1), 'utf8');
 
 // 7. 生成 Worker 侧白名单：functions/_lib/v2-catalog.js + 保留 catalog.js
+const normCanonical = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const canonicalTagNames = [...new Set([
+  ...taxonomy.l1Metrics.map((m) => m.name),
+  ...taxonomy.l2Curve.map((c) => c.name),
+  ...taxonomy.l2Tempo.map((t) => t.labels.default),
+  ...taxonomy.l3Comps.map((c) => c.name),
+  ...taxonomy.l4Traits.map((t) => t.name),
+  ...taxonomy.dependencies.map((d) => d.name),
+].map(normCanonical).filter(Boolean))].sort();
+
 const v2Catalog = {
   schemaId: taxonomy.schemaId,
   version: taxonomy.version,
@@ -149,6 +159,7 @@ const v2Catalog = {
   l3CompIds: taxonomy.l3Comps.map((c) => c.id),
   l4TraitIds: taxonomy.l4Traits.map((t) => t.id),
   depIds: taxonomy.dependencies.map((d) => d.id),
+  canonicalTagNames,
 };
 
 const v2CatalogFile = path.join(ROOT, 'functions', '_lib', 'v2-catalog.js');

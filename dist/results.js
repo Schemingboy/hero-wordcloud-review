@@ -4,9 +4,11 @@ import {
   $,
   esc,
   norm,
+  uid32,
   fmtTime,
   toast,
   loadState,
+  saveState,
   loadMeta,
   loadSummary,
   tierMeta,
@@ -17,6 +19,9 @@ import {
   renderPowerCurveSvg,
   renderRadarSvg,
   exportHeroCardPng,
+  computePublicSid,
+  buildGuessQuestion,
+  encodeGuessChallenge,
 } from './shared.js';
 
 let meta = null;
@@ -50,13 +55,24 @@ let finderTraits = new Set();
 // Tab 4 评审人下钻
 let selectedSid = '';
 
+// 讨论区与词典提议状态
+let mySid = '';
+let commentSort = 'hot';
+let commentTagFilter = '';
+let commentDraftTag = 'general';
+let propSort = 'hot';
+let tagLabelMap = new Map();
+let tagOptionsList = [];
+let pendingQuickProfileCb = null;
+
 async function boot() {
   bindEvents();
   try {
-    [meta, summary] = await Promise.all([loadMeta(), loadSummary()]);
+    [meta, summary, mySid] = await Promise.all([loadMeta(), loadSummary(), computePublicSid(myState.reviewer)]);
     taxonomy = meta.taxonomy;
     heroes = meta.heroes;
     heroMap = new Map(heroes.map((h) => [h.id, h]));
+    buildTagDirectory();
   } catch (e) {
     const err = $('loadError');
     err.classList.remove('hidden');
@@ -87,12 +103,69 @@ async function boot() {
     selectedHeroId = evaluatedIds[0];
   }
 
-  if (reqTab && ['heroes', 'coverage', 'finder', 'people'].includes(reqTab)) {
+  if (reqTab && ['heroes', 'coverage', 'finder', 'people', 'proposals'].includes(reqTab)) {
     switchTab(reqTab);
   } else {
     renderHeroSidebar();
     renderHeroDetailPane();
   }
+}
+
+function buildTagDirectory() {
+  tagOptionsList = [
+    ...taxonomy.l1Metrics.map((m) => ({ id: 'l1:' + m.id, label: `L1 · ${m.name}` })),
+    ...taxonomy.l2Curve.map((c) => ({ id: 'l2:' + c.id, label: `L2 · ${c.name}` })),
+    ...taxonomy.l2Tempo.map((t) => ({ id: 'l2:' + t.id, label: `L2 · ${t.labels.default}` })),
+    ...taxonomy.l3Comps.map((c) => ({ id: 'l3:' + c.id, label: `L3 · ${c.name}` })),
+    ...taxonomy.l4Traits.map((t) => ({ id: 'l4:' + t.id, label: `L4 · ${t.name}` })),
+    ...taxonomy.dependencies.map((d) => ({ id: 'dep:' + d.id, label: `依赖 · ${d.name}` })),
+  ];
+  tagLabelMap = new Map([['general', '综合讨论'], ...tagOptionsList.map((x) => [x.id, x.label])]);
+
+  // 填充 Tab 5 提议目标下拉与快捷昵称视角按钮
+  const pSel = $('propTargetTag');
+  if (pSel) {
+    pSel.replaceChildren();
+    for (const opt of tagOptionsList) pSel.add(new Option(opt.label, opt.id));
+  }
+  const qpTier = $('qpTierGroup');
+  if (qpTier) {
+    qpTier.replaceChildren();
+    for (const t of taxonomy.tiers) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.tier = t.id;
+      b.textContent = t.short;
+      b.className = t.id === myState.tier ? 'active' : '';
+      b.onclick = () => {
+        qpTier.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+      };
+      qpTier.append(b);
+    }
+  }
+  updatePropAuthorHint();
+}
+
+function updatePropAuthorHint() {
+  const el = $('propAuthorHint');
+  if (!el) return;
+  el.textContent = myState.name
+    ? `将以「${myState.name} · ${tierMeta(taxonomy, myState.tier).short}」公开署名`
+    : '提交时将弹窗设置一次昵称（免注册，不泄露口令）';
+}
+
+function ensureQuickProfile(cb) {
+  if (myState.name) {
+    cb();
+    return;
+  }
+  pendingQuickProfileCb = cb;
+  $('qpName').value = myState.name || '';
+  $('qpTierGroup').querySelectorAll('button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tier === myState.tier);
+  });
+  $('quickProfileDialog').showModal();
+  $('qpName').focus();
 }
 
 function getBucket(heroId) {
@@ -165,7 +238,7 @@ function switchTab(tab) {
   $('mainTabs').querySelectorAll('.tab-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.tab === tab);
   });
-  for (const name of ['heroes', 'coverage', 'finder', 'people']) {
+  for (const name of ['heroes', 'coverage', 'finder', 'people', 'proposals']) {
     $('tab-' + name).classList.toggle('hidden', name !== tab);
   }
   if (tab === 'heroes') {
@@ -177,6 +250,8 @@ function switchTab(tab) {
     renderFinderResults();
   } else if (tab === 'people') {
     renderPeopleTab();
+  } else if (tab === 'proposals') {
+    renderProposalsTab();
   }
 }
 
@@ -358,7 +433,8 @@ async function renderHeroDetailPane() {
     `<div class="l0-row">${l0Chips.map((c) => `<span class="pill">${esc(c)}</span>`).join('')}${lanePills}</div>` +
     `</div>` +
     `<div class="hero-banner-actions">` +
-    `<button type="button" class="btn-sm" id="resExportCardBtn">导出汇总词云卡 PNG</button>` +
+    `<button type="button" class="btn-gold btn-sm" id="resQuizBtn">用它出题考朋友</button>` +
+    `<button type="button" class="btn-sm" id="resExportCardBtn">导出词云卡 PNG</button>` +
     `<button type="button" class="btn-primary btn-sm" id="resGoEditBtn">${myReview ? '修改我的盲评' : '我也要评这位英雄'}</button>` +
     `</div></div></div>` +
 
@@ -387,9 +463,46 @@ async function renderHeroDetailPane() {
     `<div class="panel">` +
     `<div class="panel-head"><h3>逐人盲评记录与一句话 BP 评语（${detail.reviews.length} 份）</h3><span class="small muted">含个人视角徽标与重点特质</span></div>` +
     `<div id="resReviewsList" style="display:flex;flex-direction:column;gap:9px"></div>` +
+    `</div>` +
+
+    // 英雄观点讨论区（自动加载）
+    `<div class="panel" id="heroCommentsPanel">` +
+    `<div class="panel-head">` +
+    `<h3>${esc(hero.title)} · 观点讨论区 <span class="small muted num" id="resCommCount"></span></h3>` +
+    `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">` +
+    `<select id="resCommFilterTag" style="padding:5px 8px;font-size:12.5px"><option value="">全部维度</option></select>` +
+    `<div class="seg" id="resCommSortSeg">` +
+    `<button type="button" data-sort="hot" class="${commentSort === 'hot' ? 'active' : ''}">最热</button>` +
+    `<button type="button" data-sort="latest" class="${commentSort === 'latest' ? 'active' : ''}">最新</button>` +
+    `</div></div></div>` +
+    `<div class="comm-compose">` +
+    `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">` +
+    `<label class="small muted" style="display:flex;align-items:center;gap:6px">讨论维度<select id="resCommPostTag" style="padding:5px 8px;font-size:12.5px"></select></label>` +
+    `<span class="small muted">点上方词云可快速切换讨论维度</span>` +
+    `</div>` +
+    `<textarea id="resCommBody" rows="2" maxlength="500" placeholder="针对「${esc(hero.title)}」的分歧点、克制关系或某个特质发表看法（≤500 字，勿填联系方式）…"></textarea>` +
+    `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">` +
+    `<span class="small muted">${myState.name ? `以「${esc(myState.name)}」发言` : '首次发言将设置昵称（免注册）'}</span>` +
+    `<button type="button" class="btn-primary btn-sm" id="resCommSendBtn">发布评论</button>` +
+    `</div></div>` +
+    `<div id="resCommentsList" style="display:flex;flex-direction:column;gap:9px"><p class="muted small">读取讨论中…</p></div>` +
     `</div></div>`;
 
   $('resGoEditBtn').onclick = () => { location.href = `/?hero=${hero.id}`; };
+  $('resQuizBtn').onclick = async () => {
+    const q = buildGuessQuestion(taxonomy, hero, bucket, true);
+    if (!q) {
+      toast('当前样本线索不足，暂时无法出题', true);
+      return;
+    }
+    const link = `${location.origin}/guess#q=${encodeGuessChallenge(taxonomy, q)}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast(`已复制「${hero.title}」无答案猜英雄链接！`);
+    } catch {
+      prompt('复制这条无答案猜英雄链接发给朋友：', link);
+    }
+  };
   $('resExportCardBtn').onclick = () => {
     exportHeroCardPng({
       hero,
@@ -399,6 +512,7 @@ async function renderHeroDetailPane() {
       footerText: `${useHardcore ? '高分段/教练向' : '全员汇总'} (${bucket.count}人) · v2.1`,
     });
   };
+  setupHeroCommentsSection(hero.id);
 
   // 渲染词云
   const wcItems = buildWordCloudItems(taxonomy, bucket, true);
@@ -407,6 +521,11 @@ async function renderHeroDetailPane() {
     selectedCloudItemId = it.id;
     renderWordCloud($('resCloud'), wcItems, selectedCloudItemId, pickCloud);
     renderCloudItemDetail(it, bucket, detail.reviews, useHardcore);
+    const postSel = $('resCommPostTag');
+    if (postSel && tagLabelMap.has(it.id)) {
+      postSel.value = it.id;
+      commentDraftTag = it.id;
+    }
   };
   renderWordCloud($('resCloud'), wcItems, selectedCloudItemId, pickCloud);
   const firstPicked = wcItems.find((x) => x.id === selectedCloudItemId) || wcItems[0];
@@ -778,11 +897,413 @@ async function loadReviewerDrill(sid) {
   }
 }
 
+// ==================== 英雄观点讨论区（Tab 1 底部） ====================
+
+function setupHeroCommentsSection(heroId) {
+  const filterSel = $('resCommFilterTag');
+  const postSel = $('resCommPostTag');
+  if (!filterSel || !postSel) return;
+
+  filterSel.replaceChildren(new Option('全部维度', ''), new Option('综合讨论', 'general'));
+  postSel.replaceChildren(new Option('综合讨论', 'general'));
+  for (const opt of tagOptionsList) {
+    filterSel.add(new Option(opt.label, opt.id));
+    postSel.add(new Option(opt.label, opt.id));
+  }
+  filterSel.value = commentTagFilter;
+  postSel.value = tagLabelMap.has(commentDraftTag) ? commentDraftTag : 'general';
+
+  filterSel.onchange = () => {
+    commentTagFilter = filterSel.value;
+    loadHeroComments(heroId);
+  };
+  postSel.onchange = () => {
+    commentDraftTag = postSel.value;
+  };
+  $('resCommSortSeg').querySelectorAll('button').forEach((b) => {
+    b.onclick = () => {
+      commentSort = b.dataset.sort;
+      $('resCommSortSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+      loadHeroComments(heroId);
+    };
+  });
+
+  $('resCommSendBtn').onclick = () => {
+    const text = $('resCommBody').value.trim();
+    if (!text) {
+      toast('请先填写评论内容', true);
+      $('resCommBody').focus();
+      return;
+    }
+    ensureQuickProfile(() => postHeroComment(heroId, null, postSel.value, text, () => {
+      $('resCommBody').value = '';
+      loadHeroComments(heroId);
+    }));
+  };
+
+  loadHeroComments(heroId);
+}
+
+async function loadHeroComments(heroId) {
+  const listEl = $('resCommentsList');
+  if (!listEl) return;
+  const qp = new URLSearchParams({ heroId: String(heroId), sort: commentSort, limit: '30' });
+  if (commentTagFilter) qp.set('targetTag', commentTagFilter);
+
+  try {
+    const r = await fetch(`/api/v2/comments?${qp}`, {
+      headers: mySid ? { 'X-Viewer-Sid': mySid } : {},
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
+    if (selectedHeroId !== heroId) return;
+
+    const cntEl = $('resCommCount');
+    if (cntEl) cntEl.textContent = j.totalRoot ? `(${j.totalRoot} 条)` : '';
+
+    listEl.replaceChildren();
+    if (!j.items.length) {
+      listEl.innerHTML = `<p class="muted small" style="padding:8px 2px">暂无讨论，欢迎发表你对这位英雄 BP 定位、分歧点或克制关系的第一条看法。</p>`;
+      return;
+    }
+    for (const c of j.items) {
+      listEl.append(renderCommentCard(heroId, c, false));
+    }
+  } catch (e) {
+    listEl.innerHTML = `<p class="muted small">读取讨论失败：${esc(e.message)}</p>`;
+  }
+}
+
+function renderCommentCard(heroId, c, isReply) {
+  const card = document.createElement('article');
+  card.className = 'comm-card';
+  const tInfo = tierMeta(taxonomy, c.tier);
+  const tagText = c.targetTag && c.targetTag !== 'general' ? tagLabelMap.get(c.targetTag) || c.targetTag : '';
+  const isMine = mySid && c.sid === mySid;
+
+  card.innerHTML =
+    `<div class="comm-card-head">` +
+    `<b>${esc(c.name)}</b>` +
+    `<span class="pill ${tInfo.hardcore ? 'pill-mint' : ''}">${esc(tInfo.short)}</span>` +
+    `${tagText ? `<span class="pill pill-sky">${esc(tagText)}</span>` : ''}` +
+    `<span class="small muted">${esc(fmtTime(c.createdAt))}</span>` +
+    `</div>` +
+    `<div class="comm-body">${esc(c.body)}</div>` +
+    `<div class="comm-actions">` +
+    `<button type="button" class="comm-vote-btn ${c.mine === 1 ? 'on' : ''}" data-act="up">赞 ${c.up || 0}</button>` +
+    `<button type="button" class="comm-vote-btn down ${c.mine === -1 ? 'on' : ''}" data-act="down">踩 ${c.down || 0}</button>` +
+    `${!isReply ? `<button type="button" class="btn-ghost btn-sm" style="padding:3px 9px;font-size:12px" data-act="reply">回复 (${c.replies || 0})</button>` : ''}` +
+    `${isMine ? `<button type="button" class="btn-ghost btn-sm" style="padding:3px 9px;font-size:12px;color:var(--coral)" data-act="del">撤回</button>` : ''}` +
+    `</div>` +
+    `${!isReply ? `<div class="comm-replies hidden" data-replies-box></div>` : ''}`;
+
+  const upBtn = card.querySelector('[data-act="up"]');
+  const downBtn = card.querySelector('[data-act="down"]');
+  const doVote = async (targetVal) => {
+    const nextVal = c.mine === targetVal ? 0 : targetVal;
+    try {
+      const r = await fetch(`/api/v2/comments/${c.id}/vote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reviewer: myState.reviewer, value: nextVal }),
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || '投票失败');
+      c.mine = j.mine;
+      c.up = j.up;
+      c.down = j.down;
+      upBtn.textContent = `赞 ${c.up}`;
+      downBtn.textContent = `踩 ${c.down}`;
+      upBtn.classList.toggle('on', c.mine === 1);
+      downBtn.classList.toggle('on', c.mine === -1);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  upBtn.onclick = () => doVote(1);
+  downBtn.onclick = () => doVote(-1);
+
+  const delBtn = card.querySelector('[data-act="del"]');
+  if (delBtn) {
+    delBtn.onclick = async () => {
+      if (!confirm('确认撤回这条评论？')) return;
+      try {
+        const r = await fetch('/api/v2/comments', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reviewer: myState.reviewer, id: c.id }),
+        });
+        const j = await r.json().catch(() => null);
+        if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || '撤回失败');
+        toast('已撤回评论');
+        loadHeroComments(heroId);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    };
+  }
+
+  const replyBtn = card.querySelector('[data-act="reply"]');
+  const repliesBox = card.querySelector('[data-replies-box]');
+  if (replyBtn && repliesBox) {
+    replyBtn.onclick = async () => {
+      const opening = repliesBox.classList.contains('hidden');
+      repliesBox.classList.toggle('hidden', !opening);
+      if (opening) await loadReplies(heroId, c, repliesBox, replyBtn);
+    };
+  }
+  return card;
+}
+
+async function loadReplies(heroId, parentComment, box, replyBtn) {
+  box.innerHTML = `<span class="small muted">读取回复中…</span>`;
+  try {
+    const qp = new URLSearchParams({ heroId: String(heroId), parentId: String(parentComment.id), limit: '50' });
+    const r = await fetch(`/api/v2/comments?${qp}`, {
+      headers: mySid ? { 'X-Viewer-Sid': mySid } : {},
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || '读取失败');
+
+    box.replaceChildren();
+    for (const rep of j.items) {
+      box.append(renderCommentCard(heroId, rep, true));
+    }
+    const form = document.createElement('div');
+    form.style.display = 'flex';
+    form.style.gap = '6px';
+    form.innerHTML =
+      `<input maxlength="500" placeholder="回复 ${esc(parentComment.name)}…" style="flex:1">` +
+      `<button type="button" class="btn-primary btn-sm">回复</button>`;
+    const inp = form.querySelector('input');
+    const sendBtn = form.querySelector('button');
+    sendBtn.onclick = () => {
+      const text = inp.value.trim();
+      if (!text) return;
+      ensureQuickProfile(() => postHeroComment(heroId, parentComment.id, parentComment.targetTag || 'general', text, () => {
+        parentComment.replies = (parentComment.replies || 0) + 1;
+        replyBtn.textContent = `回复 (${parentComment.replies})`;
+        loadReplies(heroId, parentComment, box, replyBtn);
+      }));
+    };
+    box.append(form);
+  } catch (e) {
+    box.innerHTML = `<span class="small muted">加载回复失败：${esc(e.message)}</span>`;
+  }
+}
+
+async function postHeroComment(heroId, parentId, targetTag, body, onSuccess) {
+  try {
+    const r = await fetch('/api/v2/comments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        reviewer: myState.reviewer,
+        name: myState.name,
+        tier: myState.tier,
+        inviteCode: myState.inviteCode || '',
+        heroId,
+        parentId,
+        targetTag: targetTag || 'general',
+        body,
+        requestId: uid32(),
+      }),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
+    toast(parentId ? '已发布回复' : '已发布评论');
+    onSuccess();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+// ==================== Tab 5：词典改进建议板 ====================
+
+const PROP_KIND_LABELS = {
+  add: '新增特质',
+  improve: '完善口径',
+  delete: '建议精简',
+  favorite: '最实用维度',
+};
+
+function syncProposalKindUI() {
+  const kind = $('propKind').value;
+  const isAdd = kind === 'add';
+  $('propNameWrap').classList.toggle('hidden', !isAdd);
+  $('propTargetWrap').classList.toggle('hidden', isAdd);
+  const labelMap = {
+    add: '含义、BP 价值与 5 分标杆英雄（选填，≤500 字）',
+    improve: '建议的新口径描述与标杆（必填，≤500 字）',
+    delete: '建议精简或合并的原因（选填，≤500 字）',
+    favorite: '觉得这个维度好用的原因（选填，≤500 字）',
+  };
+  $('propBodyLabel').textContent = labelMap[kind] || '';
+}
+
+async function renderProposalsTab() {
+  syncProposalKindUI();
+  updatePropAuthorHint();
+  const listEl = $('proposalsList');
+  listEl.innerHTML = `<p class="muted small">读取词典提议中…</p>`;
+  try {
+    const r = await fetch(`/api/v2/proposals?sort=${propSort}&limit=40`, {
+      headers: mySid ? { 'X-Viewer-Sid': mySid } : {},
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
+
+    listEl.replaceChildren();
+    if (!j.items.length) {
+      listEl.innerHTML = `<p class="muted small" style="padding:10px 2px">还没有词典改进提议，欢迎在左侧提出你对 v2.1 词典的第一条建议！</p>`;
+      return;
+    }
+    for (const p of j.items) {
+      const card = document.createElement('article');
+      card.className = 'comm-card';
+      const tInfo = tierMeta(taxonomy, p.tier);
+      const title = p.kind === 'add' ? p.name : tagLabelMap.get(p.targetTag) || p.targetTag || '词典维度';
+      const isMine = mySid && p.sid === mySid;
+      const pillCls = p.kind === 'add' ? 'pill-mint' : p.kind === 'improve' ? 'pill-sky' : p.kind === 'delete' ? 'pill-coral' : 'pill-gold';
+      card.innerHTML =
+        `<div class="comm-card-head">` +
+        `<span class="pill ${pillCls}">${esc(PROP_KIND_LABELS[p.kind] || p.kind)}</span>` +
+        `<b>${esc(title)}</b>` +
+        `<span class="small muted">by ${esc(p.authorName)} · ${esc(tInfo.short)} · ${esc(fmtTime(p.createdAt))}</span>` +
+        `</div>` +
+        `${p.body ? `<div class="comm-body">${esc(p.body)}</div>` : ''}` +
+        `<div class="comm-actions">` +
+        `<button type="button" class="comm-vote-btn ${p.mine ? 'on' : ''}" data-pvote>▲ 支持 ${p.votes || 0}</button>` +
+        `${isMine ? `<button type="button" class="btn-ghost btn-sm" style="padding:3px 9px;font-size:12px;color:var(--coral)" data-pdel>撤回</button>` : ''}` +
+        `</div>`;
+
+      const vBtn = card.querySelector('[data-pvote]');
+      vBtn.onclick = async () => {
+        const nextVal = p.mine ? 0 : 1;
+        try {
+          const res = await fetch(`/api/v2/proposals/${p.id}/vote`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reviewer: myState.reviewer, value: nextVal }),
+          });
+          const dj = await res.json().catch(() => null);
+          if (!res.ok || !dj || !dj.ok) throw new Error((dj && dj.error) || '投票失败');
+          p.mine = dj.mine;
+          p.votes = dj.votes;
+          vBtn.textContent = `▲ 支持 ${p.votes}`;
+          vBtn.classList.toggle('on', Boolean(p.mine));
+        } catch (e) {
+          toast(e.message, true);
+        }
+      };
+
+      const dBtn = card.querySelector('[data-pdel]');
+      if (dBtn) {
+        dBtn.onclick = async () => {
+          if (!confirm('确认撤回这条词典提议？')) return;
+          try {
+            const res = await fetch('/api/v2/proposals', {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ reviewer: myState.reviewer, id: p.id }),
+            });
+            const dj = await res.json().catch(() => null);
+            if (!res.ok || !dj || !dj.ok) throw new Error((dj && dj.error) || '撤回失败');
+            toast('已撤回提议');
+            renderProposalsTab();
+          } catch (e) {
+            toast(e.message, true);
+          }
+        };
+      }
+      listEl.append(card);
+    }
+  } catch (e) {
+    listEl.innerHTML = `<p class="muted small">读取失败：${esc(e.message)}</p>`;
+  }
+}
+
+async function submitProposal() {
+  const kind = $('propKind').value;
+  const name = $('propNameInput').value.trim();
+  const targetTag = $('propTargetTag').value;
+  const body = $('propBodyInput').value.trim();
+  if (kind === 'add' && !name) {
+    toast('请填写新特质名称', true);
+    $('propNameInput').focus();
+    return;
+  }
+  if (kind === 'improve' && !body) {
+    toast('请填写建议的新口径描述', true);
+    $('propBodyInput').focus();
+    return;
+  }
+
+  ensureQuickProfile(async () => {
+    try {
+      const r = await fetch('/api/v2/proposals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reviewer: myState.reviewer,
+          authorName: myState.name,
+          tier: myState.tier,
+          inviteCode: myState.inviteCode || '',
+          kind,
+          ...(kind === 'add' ? { name } : { targetTag }),
+          body,
+          requestId: uid32(),
+        }),
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
+      $('propNameInput').value = '';
+      $('propBodyInput').value = '';
+      toast('已公开提交词典提议！');
+      renderProposalsTab();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+}
+
 // ==================== 事件绑定 ====================
 
 function bindEvents() {
   $('brandGoFill').onclick = () => { location.href = '/'; };
   $('goFillBtn').onclick = () => { location.href = '/'; };
+  $('goGuessBtn').onclick = () => { location.href = '/guess'; };
+
+  $('propKind').onchange = syncProposalKindUI;
+  $('propSubmitBtn').onclick = submitProposal;
+  $('propSortSeg').querySelectorAll('button').forEach((b) => {
+    b.onclick = () => {
+      propSort = b.dataset.sort;
+      $('propSortSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+      renderProposalsTab();
+    };
+  });
+
+  $('qpSaveBtn').onclick = () => {
+    const name = $('qpName').value.trim();
+    if (!name) {
+      $('qpName').focus();
+      toast('请填写昵称', true);
+      return;
+    }
+    const tierBtn = $('qpTierGroup').querySelector('button.active');
+    myState.name = name;
+    myState.tier = tierBtn ? tierBtn.dataset.tier : myState.tier;
+    saveState(myState);
+    updatePropAuthorHint();
+    $('quickProfileDialog').close();
+    const cb = pendingQuickProfileCb;
+    pendingQuickProfileCb = null;
+    if (cb) cb();
+  };
+  document.querySelectorAll('[data-close]').forEach((b) => {
+    b.onclick = () => b.closest('dialog')?.close();
+  });
 
   $('viewScopeSeg').querySelectorAll('button').forEach((b) => {
     b.onclick = () => {

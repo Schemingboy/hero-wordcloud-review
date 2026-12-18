@@ -31,6 +31,7 @@
     <span class="grow"></span>
 
     <button type="button" class="btn-ghost btn-sm" id="downloadSummaryBtn">导出汇总 JSON</button>
+    <button type="button" class="btn-gold btn-sm" id="goGuessBtn">词云猜英雄</button>
     <button type="button" class="btn-primary btn-sm" id="goFillBtn">去盲评 / 补缺口 →</button>
   </div>
 </header>
@@ -40,10 +41,11 @@
 
   <div id="appWrap" class="hidden">
     <div class="tabs" id="mainTabs" role="tablist">
-      <button type="button" class="tab-btn active" data-tab="heroes">英雄档案与分歧</button>
+      <button type="button" class="tab-btn active" data-tab="heroes">英雄档案与讨论</button>
       <button type="button" class="tab-btn" data-tab="coverage">173 英雄缺口看板</button>
       <button type="button" class="tab-btn" data-tab="finder">BP 反向查缺补漏</button>
       <button type="button" class="tab-btn" data-tab="people">评审人 &amp; 争议榜</button>
+      <button type="button" class="tab-btn" data-tab="proposals">词典建议板</button>
     </div>
 
     <!-- Tab 1：英雄档案与盲评对比 -->
@@ -177,8 +179,78 @@
         </div>
       </div>
     </section>
+
+    <!-- Tab 5：v2.1 词典改进建议板 -->
+    <section id="tab-proposals" class="hidden">
+      <div class="two-col" style="align-items:start">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>向 v2.1 词典提议</h2>
+            <span class="small muted">共建下一版词典口径与核心特质</span>
+          </div>
+          <div class="comm-compose" style="margin-bottom:0">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <label class="small muted" style="flex:1;min-width:140px">
+                提议类型
+                <select id="propKind" style="width:100%;margin-top:4px;padding:7px 9px">
+                  <option value="add">新增特质</option>
+                  <option value="improve">完善口径 / 标杆</option>
+                  <option value="delete">建议精简 / 合并</option>
+                  <option value="favorite">点赞最实用维度</option>
+                </select>
+              </label>
+              <label class="small muted hidden" id="propTargetWrap" style="flex:1;min-width:160px">
+                关联维度 / 特质
+                <select id="propTargetTag" style="width:100%;margin-top:4px;padding:7px 9px"></select>
+              </label>
+              <label class="small muted" id="propNameWrap" style="flex:1;min-width:160px">
+                新特质名称（≤32 字）
+                <input id="propNameInput" maxlength="32" placeholder="例：兵线控线 / 强换血…" style="width:100%;margin-top:4px">
+              </label>
+            </div>
+            <label class="small muted">
+              <span id="propBodyLabel">含义、BP 价值与 5 分标杆英雄（选填，≤500 字）</span>
+              <textarea id="propBodyInput" rows="3" maxlength="500" placeholder="说明为什么要新增/调整该维度，最好附上 1–2 个标杆英雄…" style="width:100%;margin-top:4px"></textarea>
+            </label>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <span class="small muted" id="propAuthorHint"></span>
+              <button type="button" class="btn-primary btn-sm" id="propSubmitBtn">公开提交提议</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>全部词典提议</h3>
+            <div class="seg" id="propSortSeg">
+              <button type="button" data-sort="hot" class="active">最多支持</button>
+              <button type="button" data-sort="latest">最新</button>
+            </div>
+          </div>
+          <div id="proposalsList" style="display:flex;flex-direction:column;gap:10px"></div>
+        </div>
+      </div>
+    </section>
   </div>
 </main>
+
+<!-- 快捷昵称弹窗（在结果页首次发评论/提议时触发，免跳转） -->
+<dialog id="quickProfileDialog">
+  <h2>设置发言昵称与视角</h2>
+  <p class="muted small" style="margin-top:0">免注册，与盲评填写页共用同一本地档案，不会暴露你的续填口令。</p>
+  <div class="form-field">
+    <label for="qpName">昵称（必填，≤32 字）</label>
+    <input id="qpName" maxlength="32" placeholder="输入昵称，请勿填联系方式" autocomplete="off">
+  </div>
+  <div class="form-field">
+    <label>主要视角</label>
+    <div class="seg" id="qpTierGroup" style="width:100%"></div>
+  </div>
+  <div class="dialog-actions">
+    <button type="button" class="btn-ghost" data-close>取消</button>
+    <button type="button" class="btn-primary" id="qpSaveBtn">保存并继续</button>
+  </div>
+</dialog>
 
 <div id="toast" hidden role="status"></div>
 <script type="module" src="/results.js"></script>

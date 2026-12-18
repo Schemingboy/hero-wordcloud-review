@@ -27,6 +27,7 @@
     <span class="grow"></span>
 
     <button type="button" class="btn-ghost btn-sm" id="profileBtn">设置昵称与视角</button>
+    <button type="button" class="btn-gold btn-sm" id="goGuessBtn">词云猜英雄</button>
     <button type="button" class="btn-sm" id="goResultsBtn">看公开结果 / BP 反查 →</button>
   </div>
 </header>
@@ -169,8 +170,9 @@
           <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
             <button type="button" class="btn-primary btn-lg" id="sideSubmitBtn">提交到云端并解锁众人结果</button>
             <div style="display:flex;gap:8px">
-              <button type="button" class="btn-sm" style="flex:1" id="exportCardBtn">导出我的词云卡 PNG</button>
-              <button type="button" class="btn-ghost btn-sm" id="resetHeroBtn">重置本英雄</button>
+              <button type="button" class="btn-sm" style="flex:1" id="exportCardBtn">导出词云卡 PNG</button>
+              <button type="button" class="btn-gold btn-sm" id="makeQuizBtn">出题考朋友</button>
+              <button type="button" class="btn-ghost btn-sm" id="resetHeroBtn">重置</button>
             </div>
             <div style="display:flex;gap:8px" id="postSubmitLinks" class="hidden">
               <button type="button" class="btn-sm" style="flex:1" id="viewHeroResultsBtn">看该英雄众人结果</button>
@@ -252,7 +254,8 @@
 
   <div class="dialog-actions">
     <button type="button" class="btn-sm" id="rvExportPngBtn">下载英雄词云卡 PNG</button>
-    <button type="button" class="btn-sm" id="rvViewDetailBtn">查看该英雄完整分歧与备注</button>
+    <button type="button" class="btn-gold btn-sm" id="rvQuizBtn">复制本题猜英雄链接</button>
+    <button type="button" class="btn-sm" id="rvViewDetailBtn">查看该英雄完整分歧与讨论</button>
     <button type="button" class="btn-primary" id="rvNextNeedBtn">继续评下一位急缺英雄 →</button>
     <button type="button" class="btn-ghost" data-close>留在当前页</button>
   </div>

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'">
+<title>BP 词云猜英雄 · 盲评趣味挑战</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand" id="brandGoHome" title="回到盲评填写页">
+      <div class="brand-mark">
+        <svg viewBox="0 0 36 36" width="22" height="22" aria-hidden="true">
+          <path fill="#4ce2c7" d="M3 4h14v8h-6v13l8 7-16-5z"/>
+          <path fill="#f0c46c" d="M20 4h14L23 16l10 11-11 6V21l-8-4z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">BP 词云猜英雄</div>
+        <span class="brand-sub" id="guessStatLine">读取题库中…</span>
+      </div>
+    </div>
+
+    <div class="seg" id="guessModeSeg" aria-label="玩法模式切换">
+      <button type="button" data-mode="play" class="active">猜英雄闯关</button>
+      <button type="button" data-mode="make">我来出题考朋友</button>
+    </div>
+
+    <span class="grow"></span>
+
+    <button type="button" class="btn-ghost btn-sm" id="goResultsBtn">看公开结果</button>
+    <button type="button" class="btn-primary btn-sm" id="goFillBtn">去盲评英雄 →</button>
+  </div>
+</header>
+
+<main class="container">
+  <div id="loadError" class="panel hidden"></div>
+
+  <div id="guessWrap" class="hidden">
+    <!-- 模式 1：猜英雄主舞台 -->
+    <section id="playView">
+      <div id="emptyPoolBox" class="panel hidden" style="text-align:center;padding:38px 20px">
+        <h2>云端盲评题库还在冷启动中</h2>
+        <p class="muted">目前还没有已提交的云端英雄样本。你可以先去 60 秒盲评 1 位拿手英雄，立刻就能用它出题考朋友，或粘贴朋友发来的题码直接开猜！</p>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px">
+          <button type="button" class="btn-primary btn-lg" id="emptyGoFillBtn">去盲评首评并出题 →</button>
+          <button type="button" class="btn-ghost" id="emptyPasteCodeBtn">粘贴好友题码开猜</button>
+        </div>
+      </div>
+
+      <div id="stageWrap" class="guess-layout">
+        <!-- 左侧：线索舞台 -->
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="panel">
+            <div class="panel-head" style="margin-bottom:10px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="pill pill-mint" id="qSourceBadge">云端众人共识</span>
+                <span class="pill pill-gold num" id="qStepBadge">第 1 / 4 批线索</span>
+                <span class="pill pill-sky num" id="qStreakBadge">连胜 0</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn-ghost btn-sm" id="pasteCodeOpenBtn">输入题码</button>
+                <button type="button" class="btn-sm" id="qShareLinkBtn">复制本题挑战链接</button>
+              </div>
+            </div>
+
+            <!-- 4 格进度条 -->
+            <div class="guess-meter" id="qMeter" aria-label="线索揭晓进度"></div>
+
+            <!-- 揭晓结果横幅 -->
+            <div id="qResultBanner" class="guess-result hidden"></div>
+
+            <!-- 词云线索面板 -->
+            <div class="guess-cloud-stage">
+              <div class="small muted" id="qCloudCaption" style="margin-bottom:8px">第 1 批核心词云线索</div>
+              <div class="wordcloud" id="qWordCloud"></div>
+            </div>
+
+            <!-- 进阶视觉线索（第 2/3/4 批渐进展开） -->
+            <div class="two-col" id="qVisualClues" style="margin-top:12px">
+              <div class="panel hidden" id="qCurvePanel" style="padding:12px">
+                <div class="small muted" style="margin-bottom:4px">第 2 批解锁 · 三段发力曲线</div>
+                <div id="qCurveSvg"></div>
+              </div>
+              <div class="panel hidden" id="qRadarPanel" style="padding:12px">
+                <div class="small muted" style="margin-bottom:4px">第 3 批解锁 · 六大团战体系</div>
+                <div id="qRadarSvg"></div>
+              </div>
+            </div>
+
+            <div class="panel hidden" id="qL0Panel" style="padding:12px;margin-top:12px">
+              <div class="small muted" style="margin-bottom:6px">第 4 批终极提示 · L0 基础属性与主流分路</div>
+              <div class="l0-row" id="qL0Row"></div>
+            </div>
+
+            <!-- 猜错记录与操作栏 -->
+            <div class="guess-actions">
+              <div class="guess-wrongs" id="qWrongRow"></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn-gold" id="qHintBtn">✦ 再揭一批线索</button>
+                <button type="button" class="btn-ghost" id="qRevealBtn">直接看答案</button>
+                <button type="button" class="btn-sm" id="qCardPngBtn">保存出题卡 PNG</button>
+                <button type="button" class="btn-primary hidden" id="qNextBtn">下一题 →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧：173 英雄作答面板 -->
+        <aside class="panel" id="qPickerPanel" style="padding:14px">
+          <div class="panel-head" style="margin-bottom:8px">
+            <h3>选择你猜的英雄</h3>
+            <span class="small muted num" id="qPickCount">173 位</span>
+          </div>
+          <input type="search" id="qSearch" placeholder="输入英雄名、称号、拼音首字母…（唯一命中按回车作答）" style="width:100%;margin-bottom:8px" autocomplete="off">
+          <div class="seg" id="qRoleSeg" style="width:100%;margin-bottom:10px"></div>
+          <div class="guess-hero-grid" id="qHeroGrid"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 模式 2：我来出题考朋友 -->
+    <section id="makeView" class="hidden">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>挑 1 位英雄出题考朋友</h2>
+          <span class="small muted">只打包 BP 词云与曲线线索，绝不泄露你的昵称、口令或备注</span>
+        </div>
+        <div class="filter-row">
+          <div class="seg" id="makeSourceSeg">
+            <button type="button" data-src="cloud" class="active">云端众人共识</button>
+            <button type="button" data-src="mine">我本地已评 / 草稿</button>
+          </div>
+          <input type="search" id="makeSearch" class="search-input" placeholder="筛选英雄…">
+          <span class="small muted num" id="makeCountHint"></span>
+        </div>
+        <div class="hero-grid" id="makeGrid"></div>
+      </div>
+
+      <div id="makePreviewPanel" class="panel hidden" style="margin-top:14px">
+        <div class="panel-head">
+          <h3 id="makePreviewTitle">挑战已生成</h3>
+          <span class="pill pill-mint">不含任何个人隐私字段</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <input id="makeLinkOutput" readonly style="flex:1;min-width:240px">
+          <button type="button" class="btn-primary" id="makeCopyLinkBtn">复制挑战链接</button>
+          <button type="button" class="btn-sm" id="makeTryBtn">我先试玩</button>
+          <button type="button" class="btn-sm" id="makeSavePngBtn">保存无答案出题图 PNG</button>
+        </div>
+        <div class="small muted">把链接发给好友（或发无答案图片到微信群），好友点开就能直接分批看词云猜这位英雄。</div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- 粘贴好友题码弹窗 -->
+<dialog id="codeDialog">
+  <h2>输入好友挑战题码</h2>
+  <p class="muted small" style="margin-top:0">粘贴完整的挑战链接（含 <code>#q=…</code>）或纯题码即可直接开猜。</p>
+  <div class="form-field">
+    <textarea id="codeInput" rows="3" placeholder="粘贴好友发来的链接或题码…"></textarea>
+  </div>
+  <div class="dialog-actions">
+    <button type="button" class="btn-ghost" data-close>取消</button>
+    <button type="button" class="btn-primary" id="codeConfirmBtn">开始挑战</button>
+  </div>
+</dialog>
+
+<div id="toast" hidden role="status"></div>
+<script type="module" src="/guess.js"></script>
+</body>
+</html>

@@ -17,6 +17,8 @@ import {
   renderPowerCurveSvg,
   renderRadarSvg,
   exportHeroCardPng,
+  buildGuessQuestion,
+  encodeGuessChallenge,
 } from './shared.js';
 
 let meta = null;
@@ -915,6 +917,7 @@ async function withdrawCurrentHero() {
 function bindStaticEvents() {
   $('brandHome').onclick = () => showPicker();
   $('backPickerBtn').onclick = () => showPicker();
+  $('goGuessBtn').onclick = () => { location.href = '/guess'; };
   $('goResultsBtn').onclick = () => { location.href = '/results'; };
   $('profileBtn').onclick = () => openProfileDialog(false);
   $('restoreOpenBtn').onclick = () => {
@@ -973,6 +976,28 @@ function bindStaticEvents() {
       footerText: `${state.name || '我的盲评'} · BP 词云 v2.1`,
     });
   };
+
+  async function copyQuizLinkForCurrent(useAggIfAvailable = false) {
+    const h = heroMap.get(currentHeroId);
+    if (!h) return;
+    const useAgg = useAggIfAvailable && lastRevealAgg && lastRevealAgg.totalCount >= 2;
+    const src = useAgg
+      ? (lastRevealAgg.hardcoreCount >= 2 ? lastRevealAgg.hardcore : lastRevealAgg.all)
+      : currentReview;
+    const q = buildGuessQuestion(taxonomy, h, src, useAgg);
+    if (!q) {
+      toast('请先点选几个 L4 特质或体系分，再出题考朋友', true);
+      return;
+    }
+    const link = `${location.origin}/guess#q=${encodeGuessChallenge(taxonomy, q)}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast(`已复制「${h.title}」无答案猜英雄链接，发给好友即可开猜！`);
+    } catch {
+      prompt('复制这条无答案猜英雄链接发给朋友：', link);
+    }
+  }
+  $('makeQuizBtn').onclick = () => copyQuizLinkForCurrent(false);
 
   // 档案弹窗保存
   $('pfSaveBtn').onclick = () => {
@@ -1040,6 +1065,7 @@ function bindStaticEvents() {
       footerText: useAgg ? `全站 ${lastRevealAgg.totalCount} 人盲评汇总 · v2.1` : `${state.name} 首评 · v2.1`,
     });
   };
+  $('rvQuizBtn').onclick = () => copyQuizLinkForCurrent(true);
   $('rvViewDetailBtn').onclick = () => {
     location.href = `/results?hero=${currentHeroId}`;
   };

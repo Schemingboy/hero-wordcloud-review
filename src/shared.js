@@ -573,3 +573,274 @@ export async function exportHeroCardPng({ hero, taxonomy, source, isAgg = false,
   a.click();
   a.remove();
 }
+
+/** 派生与服务端一致的公开 sid（绝不外泄 reviewer 口令） */
+export async function computePublicSid(reviewer) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('bp-review-v2:' + reviewer));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+}
+
+// ==================== BP 词云猜英雄：题码编解码与出题卡导出 ====================
+
+function fnv1aHex(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+function toBase64Url(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(b64) {
+  const normB64 = b64.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(normB64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+/** 从单人或群体聚合数据构建谜题对象（不含昵称、口令或个人备注） */
+export function buildGuessQuestion(taxonomy, hero, source, isAgg = true) {
+  if (!hero || !source) return null;
+  const wcItems = buildWordCloudItems(taxonomy, source, isAgg).slice(0, 14);
+  if (!wcItems.length) return null;
+
+  const l2 = source.l2 || {};
+  const l3 = source.l3 || {};
+  const curve = taxonomy.l2Curve.map((c) => {
+    const v = isAgg ? l2[c.id]?.mean : l2[c.id];
+    return typeof v === 'number' ? Math.round(v * 10) / 10 : 3;
+  });
+  const comps = Object.fromEntries(
+    taxonomy.l3Comps.map((c) => {
+      const v = isAgg ? l3[c.id]?.mean : l3[c.id];
+      return [c.id, typeof v === 'number' ? Math.round(v * 10) / 10 : 0];
+    })
+  );
+
+  let lanes = [];
+  if (isAgg && source.lanes) {
+    lanes = taxonomy.roles
+      .map((r) => ({ id: r.id, st: source.lanes[r.id] }))
+      .filter((x) => x.st && x.st.anyRate >= 0.35)
+      .sort((a, b) => b.st.primaryRate - a.st.primaryRate || b.st.anyRate - a.st.anyRate)
+      .map((x) => x.id);
+  } else if (source.l1) {
+    lanes = [...(source.l1.primaryLanes || []), ...(source.l1.flexLanes || [])];
+  }
+  if (!lanes.length) lanes = hero.roles || [];
+
+  return {
+    heroId: hero.id,
+    origin: isAgg ? 'cloud' : 'personal',
+    sampleCount: isAgg ? (source.count || 0) : 1,
+    words: wcItems.map((it) => ({
+      id: it.id,
+      kind: it.kind,
+      label: it.label,
+      score: Math.round(it.score * 10) / 10,
+      sub: it.sub || it.score.toFixed(1),
+      color: it.color || '#62e2c9',
+    })),
+    curve,
+    comps,
+    lanes: [...new Set(lanes)],
+  };
+}
+
+export function encodeGuessChallenge(taxonomy, question) {
+  const compVals = taxonomy.l3Comps.map((c) => Math.round((question.comps[c.id] || 0) * 10));
+  const payload = {
+    v: 2,
+    h: question.heroId,
+    o: question.origin === 'cloud' ? 'c' : 'p',
+    n: question.sampleCount || 1,
+    w: question.words.slice(0, 14).map((w) => [w.label, Math.round(w.score * 10), w.color]),
+    c: question.curve.map((v) => Math.round(v * 10)),
+    p: compVals,
+    r: question.lanes.slice(0, 5),
+  };
+  const body = toBase64Url(JSON.stringify(payload));
+  return `${body}.${fnv1aHex(body)}`;
+}
+
+export function decodeGuessChallenge(taxonomy, code) {
+  const clean = String(code || '').trim().replace(/^.*#q=/, '');
+  const parts = clean.split('.');
+  if (parts.length !== 2 || !parts[0] || parts[0].length > 4096) {
+    throw new Error('题码格式不完整，请重新复制');
+  }
+  if (fnv1aHex(parts[0]) !== parts[1]) {
+    throw new Error('题码校验未通过，可能复制残缺');
+  }
+  const p = JSON.parse(fromBase64Url(parts[0]));
+  if (p?.v !== 2 || !Number.isInteger(p.h) || !Array.isArray(p.w) || !p.w.length) {
+    throw new Error('题码版本不兼容或线索为空');
+  }
+  const comps = Object.fromEntries(
+    taxonomy.l3Comps.map((c, idx) => [c.id, Math.max(0, Math.min(5, (Number(p.p?.[idx]) || 0) / 10))])
+  );
+  return {
+    heroId: p.h,
+    origin: p.o === 'c' ? 'cloud' : 'personal',
+    sampleCount: Number(p.n) || 1,
+    words: p.w.slice(0, 14).map(([label, s10, color], idx) => ({
+      id: 'q:' + idx,
+      kind: 'q',
+      label: String(label).slice(0, 24),
+      score: Math.max(0.5, Math.min(5, (Number(s10) || 30) / 10)),
+      sub: ((Number(s10) || 30) / 10).toFixed(1),
+      color: /^#[0-9a-fA-F]{6}$/.test(color || '') ? color : '#62e2c9',
+    })),
+    curve: (Array.isArray(p.c) && p.c.length === 3 ? p.c : [30, 30, 30]).map((v) => Math.max(1, Math.min(5, (Number(v) || 30) / 10))),
+    comps,
+    lanes: Array.isArray(p.r) ? p.r.filter((x) => typeof x === 'string').slice(0, 5) : [],
+  };
+}
+
+/** 导出无答案出题卡或揭晓战绩卡 PNG（纯前端 Canvas） */
+export async function exportGuessCardPng({ hero, taxonomy, question, step, revealed, scoreLine }) {
+  const W = 900, H = 640;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#0a1628');
+  bg.addColorStop(0.55, '#07111e');
+  bg.addColorStop(1, '#102136');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(240, 196, 108, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(18, 18, W - 36, H - 36, 16);
+  ctx.stroke();
+
+  // 顶栏
+  ctx.fillStyle = '#4ce2c7';
+  ctx.font = '800 26px system-ui, "Microsoft YaHei", sans-serif';
+  ctx.fillText(revealed ? 'BP 词云猜英雄 · 战绩揭晓' : 'BP 词云猜英雄 · 你能猜出是谁吗？', 44, 68);
+
+  ctx.fillStyle = '#98b1cc';
+  ctx.font = '500 15px system-ui, "Microsoft YaHei", sans-serif';
+  const subTitle = revealed
+    ? `${hero.title} · ${hero.name}  ｜  ${scoreLine || ''}`
+    : `${question.origin === 'cloud' ? `来自全站 ${question.sampleCount} 份盲评共识` : '来自好友 BP 盲评出题'} · 第 ${step} / 4 批线索`;
+  ctx.fillText(subTitle, 44, 98);
+
+  // 如果揭晓，绘制头像
+  if (revealed && hero) {
+    try {
+      const img = new Image();
+      img.src = `/icons/${hero.id}.png`;
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(W - 122, 38, 76, 76, 14);
+      ctx.clip();
+      ctx.drawImage(img, W - 122, 38, 76, 76);
+      ctx.restore();
+      ctx.strokeStyle = '#f0c46c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(W - 122, 38, 76, 76, 14);
+      ctx.stroke();
+    } catch { /* ignore */ }
+  }
+
+  // 核心词云区域
+  ctx.fillStyle = '#101d32';
+  ctx.beginPath();
+  ctx.roundRect(42, 124, W - 84, 300, 14);
+  ctx.fill();
+  ctx.strokeStyle = '#243a59';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  const shownWords = step <= 1 ? question.words.slice(0, 6) : question.words;
+  let wx = 66, wy = 180, rowH = 44;
+  for (const it of shownWords) {
+    const fz = Math.round(Math.max(18, Math.min(34, 15 + it.score * 3.6)));
+    ctx.font = `800 ${fz}px system-ui, "Microsoft YaHei", sans-serif`;
+    const txt = `${it.label} ${it.sub}`;
+    const tw = ctx.measureText(txt).width + 26;
+    if (wx + tw > W - 64) {
+      wx = 66;
+      wy += rowH + 10;
+      rowH = fz + 18;
+    }
+    if (wy > 400) break;
+    rowH = Math.max(rowH, fz + 18);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.beginPath();
+    ctx.roundRect(wx, wy - fz, tw, fz + 14, 9);
+    ctx.fill();
+    ctx.fillStyle = it.color || '#eef5ff';
+    ctx.fillText(it.label, wx + 12, wy);
+    const lw = ctx.measureText(it.label).width;
+    ctx.font = '600 13px system-ui, sans-serif';
+    ctx.globalAlpha = 0.78;
+    ctx.fillText(it.sub, wx + 16 + lw, wy - Math.round(fz * 0.22));
+    ctx.globalAlpha = 1;
+    wx += tw + 12;
+  }
+
+  // 下方发力曲线 + 体系提示
+  ctx.fillStyle = '#101d32';
+  ctx.beginPath();
+  ctx.roundRect(42, 444, W - 84, 130, 14);
+  ctx.fill();
+  ctx.strokeStyle = '#243a59';
+  ctx.stroke();
+
+  ctx.fillStyle = '#98b1cc';
+  ctx.font = '700 14px system-ui, "Microsoft YaHei", sans-serif';
+  if (step >= 2 || revealed) {
+    ctx.fillText(
+      `发力曲线：前期 ${question.curve[0].toFixed(1)}  →  中期 ${question.curve[1].toFixed(1)}  →  后期 ${question.curve[2].toFixed(1)}`,
+      64,
+      482
+    );
+  } else {
+    ctx.fillText('进阶提示：第 2 批将解锁发力曲线，第 3 批解锁六大体系，第 4 批解锁定位与分路', 64, 482);
+  }
+
+  if (step >= 3 || revealed) {
+    const topComps = taxonomy.l3Comps
+      .map((c) => ({ name: c.name, v: question.comps[c.id] || 0 }))
+      .filter((x) => x.v >= 2)
+      .sort((a, b) => b.v - a.v)
+      .slice(0, 3)
+      .map((x) => `${x.name} ${x.v.toFixed(1)}`)
+      .join(' · ');
+    ctx.fillStyle = '#f0c46c';
+    ctx.fillText('核心体系：' + (topComps || '均衡摇摆'), 64, 518);
+  }
+
+  if (step >= 4 || revealed) {
+    const lanes = question.lanes.map((r) => roleName(taxonomy, r)).join(' / ');
+    ctx.fillStyle = '#7dc4ff';
+    ctx.fillText(`定位与分路：${lanes}`, 64, 552);
+  }
+
+  ctx.fillStyle = '#6f85a3';
+  ctx.font = '500 13px system-ui, "Microsoft YaHei", sans-serif';
+  ctx.fillText('英雄 BP 盲评词云 · /guess', 44, H - 30);
+
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = revealed ? `BP猜英雄-战绩-${hero.title}.png` : `BP猜英雄-出题卡.png`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+}

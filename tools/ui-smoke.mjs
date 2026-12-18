@@ -109,6 +109,8 @@ function check(name, cond, extra = '') {
 }
 
 let smokeReviewerKey = '';
+let smokeCommentId = 0;
+let smokeProposalId = 0;
 const TEST_HERO_ID = 64; // 盲僧 李青（打野主位，顺便验证打野自适应文案）
 const who = 'ui-smoke-' + Math.random().toString(16).slice(2, 8);
 
@@ -206,7 +208,73 @@ try {
   const finderHit = await waitFor("document.getElementById('finderResults').textContent.includes('盲僧')");
   check('结果页「BP 反向查缺补漏」按特质准确命中盲僧', Boolean(finderHit));
 
-  // 8. 自动清理本次冒烟测试写入的数据
+  // 7b. 英雄讨论区评论 + 赞踩 + 词典提议板（均不泄露 reviewer）
+  const reqIdC = 'a'.repeat(24) + Math.random().toString(16).slice(2, 10).padEnd(8, '0');
+  const cPost = await (await fetch(BASE + '/api/v2/comments', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      reviewer: smokeReviewerKey,
+      name: who,
+      tier: 'pro',
+      heroId: TEST_HERO_ID,
+      targetTag: 'l4:trait_hook_pick',
+      body: 'ui-smoke 讨论：R 闪回旋踢抓单价值极高',
+      requestId: reqIdC,
+    }),
+  })).json();
+  smokeCommentId = cPost?.id || 0;
+  const cVote = smokeCommentId
+    ? await (await fetch(BASE + '/api/v2/comments/' + smokeCommentId + '/vote', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ reviewer: smokeReviewerKey, value: 1 }),
+      })).json()
+    : null;
+  const cList = await (await fetch(BASE + '/api/v2/comments?heroId=' + TEST_HERO_ID)).json();
+  check(
+    '英雄讨论区评论+赞踩接口正常且不泄露 reviewer',
+    Boolean(cPost?.ok && cVote?.ok && cVote.up === 1 && cList.items?.some((x) => x.id === smokeCommentId) && !JSON.stringify(cList).includes(smokeReviewerKey))
+  );
+
+  const reqIdP = 'b'.repeat(24) + Math.random().toString(16).slice(2, 10).padEnd(8, '0');
+  const pPost = await (await fetch(BASE + '/api/v2/proposals', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      reviewer: smokeReviewerKey,
+      authorName: who,
+      tier: 'pro',
+      kind: 'favorite',
+      targetTag: 'l4:trait_hook_pick',
+      body: 'ui-smoke 提议测试',
+      requestId: reqIdP,
+    }),
+  })).json();
+  smokeProposalId = pPost?.id || 0;
+  const pDup = await fetch(BASE + '/api/v2/proposals', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      reviewer: smokeReviewerKey,
+      authorName: who,
+      tier: 'pro',
+      kind: 'add',
+      name: '盲选安全度',
+      body: 'dup',
+      requestId: 'c'.repeat(24) + Math.random().toString(16).slice(2, 10).padEnd(8, '0'),
+    }),
+  });
+  await evaluate("document.querySelector('#mainTabs button[data-tab=\"proposals\"]').click()");
+  const propVisible = await waitFor("document.getElementById('proposalsList').textContent.includes('ui-smoke 提议测试')");
+  check('词典建议板提交+防重名 409+前端展示正常', Boolean(pPost?.ok && pDup.status === 409 && propVisible));
+
+  // 7c. /guess BP 词云猜英雄页端到端验证
+  await goto(BASE + '/guess');
+  const guessReady = await waitFor("document.querySelectorAll('#qWordCloud .wc-item').length > 0 && document.querySelectorAll('#qHeroGrid .guess-hero-btn').length === 173");
+  check('/guess「BP 词云猜英雄」页面与 173 英雄作答面板正常渲染', Boolean(guessReady));
+
+  // 8. 自动清理本次冒烟测试写入的数据（盲评 + 评论 + 提议）
   const delRes = await (
     await fetch(BASE + '/api/v2/reviews', {
       method: 'DELETE',
@@ -214,7 +282,23 @@ try {
       body: JSON.stringify({ reviewer: smokeReviewerKey, heroId: TEST_HERO_ID }),
     })
   ).json();
-  check('DELETE /api/v2/reviews 自动清理冒烟测试数据', Boolean(delRes.ok));
+  const delComm = smokeCommentId
+    ? await (await fetch(BASE + '/api/v2/comments', {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ reviewer: smokeReviewerKey, id: smokeCommentId }),
+      })).json()
+    : { ok: true };
+  const delProp = smokeProposalId
+    ? await (await fetch(BASE + '/api/v2/proposals', {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ reviewer: smokeReviewerKey, id: smokeProposalId }),
+      })).json()
+    : { ok: true };
+  if (delComm?.ok) smokeCommentId = 0;
+  if (delProp?.ok) smokeProposalId = 0;
+  check('DELETE 自动清理冒烟测试数据（盲评+评论+提议）', Boolean(delRes.ok && delComm?.ok && delProp?.ok));
 } catch (e) {
   console.log('[ui-smoke] FAIL 异常：' + (e && e.message));
   failed++;
@@ -226,6 +310,20 @@ try {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ reviewer: smokeReviewerKey, heroId: TEST_HERO_ID }),
     }).catch(() => {});
+    if (smokeCommentId) {
+      await fetch(BASE + '/api/v2/comments', {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ reviewer: smokeReviewerKey, id: smokeCommentId }),
+      }).catch(() => {});
+    }
+    if (smokeProposalId) {
+      await fetch(BASE + '/api/v2/proposals', {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ reviewer: smokeReviewerKey, id: smokeProposalId }),
+      }).catch(() => {});
+    }
   }
   if (errors.length) console.log('[ui-smoke] 页面异常:', errors.slice(0, 3).join(' | '));
   ws.close();
